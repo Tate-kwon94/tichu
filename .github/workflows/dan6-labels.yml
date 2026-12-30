@@ -1,0 +1,27 @@
+name: dan6-labels
+# 6단 C — 5단 탐색의 결론을 모아 작은 망의 정답으로 쓴다(봇끼리 둔 판만). 라벨 브랜치 푸시로만 돈다(배포와 무관).
+on:
+  push:
+    branches: [dan6-labels]
+env:
+  BUDGET: '3800'
+  SEED0: '70000000'
+  ROUNDS_PER_PROC: '25'
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - name: labels
+        run: |
+          mkdir -p out; P=$(nproc); echo "nproc=$P"
+          for p in $(seq 0 $((P-1))); do node ml/gen-dan6-labels.js $BUDGET $(( SEED0 + ${{ matrix.shard }} * 10000 + p * 1000 )) $ROUNDS_PER_PROC 19800 out/s${{ matrix.shard }}_$p > out/s${{ matrix.shard }}_$p.log 2>&1 & done; wait
+          cat out/*.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'l-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
