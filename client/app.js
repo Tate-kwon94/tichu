@@ -472,6 +472,65 @@ function editingEl() {
   if (ae && (ae.id === 'chatIn' || ae.id === 'nick' || ae.id === 'code') && appEl.contains(ae)) return ae;
   return null;
 }
+// 타이핑을 멈췄더라도 커서가 놓여 있는 입력창 (키보드가 떠 있는 상태)
+function focusedInput() {
+  var ae = document.activeElement;
+  return ae && (ae.id === 'chatIn' || ae.id === 'nick' || ae.id === 'code') && appEl.contains(ae) ? ae : null;
+}
+
+/* 다시 그려도 보는 사람에게는 이어져 보이게 — innerHTML 교체는 스크롤 위치와 진행 중이던
+ * 등장 애니메이션을 잃는다. 스크롤은 되돌리고, 이미 열려 있던 창은 다시 "올라오지" 않게 한다.
+ * (채팅을 열어 두면 상대가 둘 때마다 채팅창이 40px 내려갔다 올라왔다 — 사용자 보고) */
+var lastInner = null;
+var SCROLL_BOXES = ['.home', '.lobbyBody', '.sheet'];
+function sheetTitle() {
+  var h = appEl.querySelector('.sheet h2');
+  return h ? h.textContent : null;
+}
+function keepBeforeRender() {
+  var k = { sheet: sheetTitle(), chat: !!appEl.querySelector('.chatPanel'), top: {} };
+  SCROLL_BOXES.forEach(function (sel) {
+    var el = appEl.querySelector(sel);
+    if (el && el.scrollTop > 0) k.top[sel] = el.scrollTop;
+  });
+  return k;
+}
+function keepAfterRender(k) {
+  var sameSheet = k.sheet !== null && k.sheet === sheetTitle();
+  SCROLL_BOXES.forEach(function (sel) {
+    if (!k.top[sel] || (sel === '.sheet' && !sameSheet)) return; // 다른 창이 떴으면 맨 위부터
+    var el = appEl.querySelector(sel);
+    if (el) el.scrollTop = k.top[sel];
+  });
+  var sheet = sameSheet && appEl.querySelector('.sheet');
+  if (sheet) sheet.style.animation = 'none';
+  var panel = appEl.querySelector('.chatPanel');
+  if (panel && k.chat) panel.style.animation = 'none';
+  layoutTable();
+}
+/* 바닥(테이블) 배치 — 다시 그릴 때, 화면 크기가 바뀔 때, 키보드가 오르내릴 때 다시 잰다 */
+function layoutTable() {
+  syncHeadBottom();
+  var table = appEl.querySelector('.table');
+  if (!table) return;
+  var panel = appEl.querySelector('.chatPanel');
+  table.style.paddingTop = '';
+  // 채팅창이 위에 붙은 화면(휴대폰)에서는 바닥 카드를 채팅창 아래로 내려 가리지 않게 한다.
+  // 등장 애니메이션 중에도 맞도록 transform이 빠진 offset 값으로 잰다.
+  if (panel && panel.offsetTop < table.offsetTop + table.offsetHeight / 2) {
+    var under = panel.offsetTop + panel.offsetHeight + 6 - table.getBoundingClientRect().top;
+    if (under > 0) table.style.paddingTop = Math.round(Math.min(under, Math.max(0, table.offsetHeight - 90))) + 'px';
+  }
+  // 바닥에 카드가 많이 쌓이면 테이블 안에서 스크롤된다 — 지금 이기고 있는 마지막 수를 보여준다
+  var plays = table.querySelectorAll('.play');
+  var top = plays.length && plays[plays.length - 1];
+  if (top) table.scrollTop = Math.max(0, top.offsetTop + top.offsetHeight + 4 - table.clientHeight);
+}
+// 휴대폰에서 채팅창은 상단 줄 바로 아래에 붙는다 (키보드가 닿지 않는 자리) — 그 위치를 CSS에 알린다
+function syncHeadBottom() {
+  var head = appEl.querySelector('.ghead') || appEl.querySelector('.lobbyTop');
+  if (head) document.documentElement.style.setProperty('--headB', Math.round(head.getBoundingClientRect().bottom) + 'px');
+}
 // 부분 교체 사전 검사: keepEl까지의 조상 체인에서 자식 수·태그가 새 렌더와 일치해야 함
 // (채팅 패널 개폐·모달 등장 등 구조 변화 시 false → 호출부가 유예 폴백)
 function morphOk(oldP, newP, keepEl) {
@@ -507,7 +566,10 @@ function morphApply(oldP, newP, keepEl) {
 function render() {
   // 내 차례가 막 됐는데 채팅이 가리고 있으면(입력 중이 아닐 때) 자동으로 닫기
   var mt = myTurn();
-  if (mt && !lastMyTurn && state.chatOpen && !(state.chatDraft && state.chatDraft.trim())) {
+  // 입력칸에 커서가 있으면 닫지 않는다 — 휴대폰에서는 키보드까지 같이 내려가 화면이 덜컥 움직인다.
+  // 차례가 왔다는 것은 채팅창 머리의 "내 차례!" 표시로 알린다.
+  var chatFocused = !!(document.activeElement && document.activeElement.id === 'chatIn');
+  if (mt && !lastMyTurn && state.chatOpen && !chatFocused && !(state.chatDraft && state.chatDraft.trim())) {
     state.chatOpen = false;
   }
   // 입력 중 재렌더돼도 입력값·포커스 유지 (채팅/닉네임/방코드)
@@ -532,21 +594,36 @@ function render() {
   applyDisguise();
   var inner = state.screen === 'home' ? renderHome() : renderGame();
   if (state.office) inner = officeTop() + '<div class="officeBody">' + inner + '</div>' + officeBottom();
-  // 한글 조합·타이핑 중: 입력창 노드만 남기고 나머지 영역을 부분 교체 — 채팅·게임은 실시간 갱신 유지
+  // 내용이 그대로면 DOM을 건드리지 않는다. 홈은 방 목록을 4초마다 받아 다시 그리는데,
+  // 그때마다 갈아 끼우면 스크롤이 맨 위로 튀고 누르던 버튼이 손가락 밑에서 사라진다.
+  if (inner === lastInner) {
+    renderConn();
+    lastMyTurn = mt;
+    return;
+  }
+  var kept = keepBeforeRender();
+  // 입력창에 커서가 있는 동안: 입력창 노드만 남기고 나머지 영역을 부분 교체 — 채팅·게임은 실시간 갱신 유지.
+  // 타이핑이 잠깐 멈춘 사이에도 노드를 지키는 이유: 포커스된 입력창이 사라졌다 다시 생기면
+  // 휴대폰 키보드가 깜빡이거나 내려간다(상대가 한 수 둘 때마다 그랬다).
   var editing = editingEl();
-  if (editing) {
+  var holdEl = editing || focusedInput();
+  if (holdEl) {
     var tmp = document.createElement('div');
     tmp.innerHTML = inner;
-    if (morphOk(appEl, tmp, editing)) {
-      morphApply(appEl, tmp, editing);
+    if (morphOk(appEl, tmp, holdEl)) {
+      morphApply(appEl, tmp, holdEl);
+      lastInner = inner;
       renderConn();
       fitHand();
+      keepAfterRender(kept);
       var cl0 = $('#chatList');
       if (cl0) cl0.scrollTop = stickChat ? cl0.scrollHeight : prevChatTop;
       if (mt && !lastMyTurn && navigator.vibrate) { try { navigator.vibrate(30); } catch (e) {} }
       lastMyTurn = mt;
       return;
     }
+  }
+  if (editing) {
     // 구조가 달라짐(모달·패널 개폐, 화면 전환 등) → 이번 렌더만 유예 후 재시도.
     // 조합 중에도 반드시 타이머를 건다 — compositionend가 유실되는 변칙 IME에서
     // 영구 멈춤 방지: 3초 이상 키 입력이 없으면 조합이 죽은 것으로 보고 강제 플러시.
@@ -565,8 +642,10 @@ function render() {
     return;
   }
   appEl.innerHTML = inner;
+  lastInner = inner;
   renderConn();
   fitHand();
+  keepAfterRender(kept);
   if (keep) {
     var ki = document.getElementById(keep.id);
     if (ki) { ki.value = keep.v; ki.focus(); try { ki.setSelectionRange(keep.s, keep.s); } catch (e) {} }
@@ -809,13 +888,14 @@ function renderLobby() {
     seats += '<div class="seatCard ' + team + (me ? ' me' : '') + '">' + inner + btns + '</div>';
   }
   return '<div class="lobby">' +
-    '<div class="row"><span class="connDot" id="connDot"></span><span id="connTxt" style="font-size:12px;opacity:.7"></span>' +
+    '<div class="row lobbyTop"><span class="connDot" id="connDot"></span><span id="connTxt" style="font-size:12px;opacity:.7"></span>' +
     '<span class="grow"></span>' +
     chatBtnHtml() +
     '<button class="btn small ghost" data-act="office-toggle" title="위장 모드">▦</button>' +
     xlStyleBtnHtml() +
     ghostBtnHtml() +
     '<button class="btn small ghost" data-act="leave">' + STR.leave + '</button></div>' +
+    '<div class="lobbyBody">' +
     '<div class="codeBig">' + esc(snap.code || '') + '</div>' +
     '<button class="btn ghost" data-act="copy">' + STR.copyLink + '</button>' +
     '<div class="seatGrid">' + seats + '</div>' +
@@ -828,8 +908,11 @@ function renderLobby() {
         (snap.randomSeats ? STR.teamsRandomPending : STR.teamsHint) + '</div>'
       : '') +
     (isHost()
-      ? targetPicker() + botLevelPicker(false) + '<button class="btn primary" data-act="start">' + STR.start + ' (빈자리는 봇)</button>'
+      ? targetPicker() + botLevelPicker(false)
       : '<div class="lobbyHint">' + STR.waitingHost + '</div>') +
+    '</div>' +
+    // 시작 버튼은 스크롤 밖에 — 작은 휴대폰에서 화면 아래로 밀려 보이지 않던 것을 항상 보이게
+    (isHost() ? '<button class="btn primary lobbyStart" data-act="start">' + STR.start + ' (빈자리는 봇)</button>' : '') +
   '</div>';
 }
 
@@ -851,20 +934,23 @@ function renderTable() {
   // 헤더
   var html = '<div class="ghead">' +
     '<span class="connDot" id="connDot"></span>' +
-    '<span class="score"><span class="a">' + esc(myLabel) + ' ' + my + '</span> : <span class="b">' + op + ' ' + esc(opLabel) + '</span></span>' +
+    '<div class="ghInfo">' +
+    '<span class="score' + (isSpectator() ? ' long' : '') + '"><span class="a"><i class="sl">' + esc(myLabel) + '</i> ' + my + '</span> : <span class="b">' + op + ' <i class="sl">' + esc(opLabel) + '</i></span></span>' +
+    '<span class="ghMeta">' +
     '<span class="chip dim">' + g.round + 'R · ' + g.targetScore + '점</span>' +
     ((snap.spectators && snap.spectators.length)
       ? '<span class="chip dim" title="' + esc(snap.spectators.join(', ')) + '">👀 ' +
         STR.spectators + ' ' + snap.spectators.length + '</span>' : '') +
-    '<span class="grow"></span>' +
-    '<span id="connTxt" style="font-size:11px;opacity:.6"></span>' +
     (snap.code ? '<span class="chip dim">' + esc(snap.code) + '</span>' : '') +
+    '</span></div>' +
+    '<span id="connTxt" style="font-size:11px;opacity:.6"></span>' +
+    '<div class="ghBtns">' +
     chatBtnHtml() +
     '<button class="btn small ghost" data-act="office-toggle" title="위장 모드">▦</button>' +
     xlStyleBtnHtml() +
     ghostBtnHtml() +
     '<button class="btn small ghost" data-act="help-open">?</button>' +
-    '<button class="btn small ghost" data-act="leave">' + STR.leave + '</button>' +
+    '<button class="btn small ghost" data-act="leave">' + STR.leave + '</button></div>' +
   '</div>';
 
   /* 상대 패널 — 화면 왼쪽부터 [내 왼쪽(rel3) · 파트너(rel2) · 내 오른쪽(rel1)].
@@ -1618,6 +1704,14 @@ function init() {
     try { onClick(e); }
     catch (err) { console.error('[tichu] 클릭 처리 실패', err); toast('처리 중 오류가 났습니다'); }
   });
+  /* 채팅 "전송"·상용구를 누르면 포커스가 버튼으로 옮겨가 휴대폰 키보드가 내려간다.
+   * 입력 중일 때만 포커스 이동을 막는다 — click은 그대로 발생하므로 전송은 된다. */
+  appEl.addEventListener('mousedown', function (e) {
+    var ae = document.activeElement;
+    if (!(ae && ae.id === 'chatIn')) return;
+    var b = e.target.closest && e.target.closest('[data-act="chat-send"],[data-act="chat-preset"]');
+    if (b) e.preventDefault();
+  });
   appEl.addEventListener('keydown', function (e) {
     var tid = e.target && e.target.id;
     if (tid === 'chatIn' || tid === 'nick' || tid === 'code') state.lastTypeAt = Date.now(); // keyCode 229 포함 모든 키
@@ -1659,7 +1753,7 @@ function init() {
       location.reload();
     });
   }
-  window.addEventListener('resize', fitHand);
+  window.addEventListener('resize', function () { fitHand(); layoutTable(); });
   // 항상 접속 시도 — 방 목록 표시 + 진행 중 게임 자동 복귀 (오프라인이면 조용히 실패)
   if (navigator.onLine !== false) {
     state.session = OnlineSession.create(handlers);
@@ -1675,26 +1769,37 @@ function init() {
  * 키보드 뒤로 숨는다. 그러면 브라우저가 포커스된 입력을 보이려고 페이지를 통째로
  * 밀어올리고, 키보드가 닫힐 때 그 스크롤이 정확히 되돌아오지 않는다.
  *
- * 해법: visualViewport로 키보드 높이를 재서 --kb에 넣는다. 패널이 스스로 키보드 위에
- * 자리잡으면 브라우저가 페이지를 밀 이유가 없어진다. 지원 안 하는 환경은 --kb=0으로 종전과 동일.
+ * 해법(v43): 휴대폰에서는 채팅창을 상단에 붙여 키보드와 겹칠 일을 없앴다(style.css .chatPanel).
+ * 여기서는 보조 값만 알린다 — --kb 키보드 높이(토스트·넓은 화면의 하단 채팅창), --vvh 보이는 높이,
+ * --vvt 브라우저가 화면을 밀어 올린 만큼. 지원 안 하는 환경은 전부 0으로 종전과 동일.
  */
 function trackKeyboard() {
   var vv = window.visualViewport;
   if (!vv) return;                                   // 미지원 브라우저: 종전 동작 그대로
   var root = document.documentElement;
   function sync() {
+    // 두 손가락 확대 중에도 시각 뷰포트가 작아진다 — 키보드로 오인해 창을 옮기지 않는다
+    var zoomed = vv.scale > 1.01;
     // 레이아웃 뷰포트 대비 시각 뷰포트가 줄어든 만큼이 키보드(+주소창) 높이
-    var kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    var kb = zoomed ? 0 : Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    // 브라우저가 입력창을 보이려고 화면을 밀어 올린 만큼 — 위에 붙은 채팅창이 따라 내려온다
+    var shrunk = window.innerHeight - vv.height > 40;
+    root.style.setProperty('--vvt', (zoomed || !shrunk ? 0 : Math.max(0, vv.offsetTop)) + 'px');
     root.style.setProperty('--kb', (kb > 40 ? kb : 0) + 'px');   // 40px 미만은 주소창 흔들림
     root.style.setProperty('--vvh', vv.height + 'px');
+    // 가로 화면 + 키보드면 보이는 높이가 150px 안팎 — 채팅창은 목록과 입력칸만 남긴다
+    root.classList.toggle('kbTight', kb > 40 && vv.height < 260);
+    layoutTable();
     /* 키보드가 페이지를 밀어올렸으면 되돌린다 — 단, 채팅 패널일 때만.
-     * 채팅 패널은 --kb로 스스로 키보드 위에 서므로 페이지 스크롤이 아예 불필요하다.
+     * 채팅 패널은 화면 위쪽(휴대폰) 또는 --kb만큼 띄운 자리(그 외)에 스스로 서므로 페이지 스크롤이 불필요하다.
      * 반면 홈 화면은 내용이 길어 문서 스크롤이 정상인데, 여기서까지 되감으면
      * 키보드에 가린 입력창(방 코드 등)으로 브라우저가 스크롤해 올려도 즉시 튕겨
      * 무엇을 치는지 볼 수 없게 된다. */
     var ae = document.activeElement;
     var inChat = !!(ae && ae.closest && ae.closest('.chatPanel'));
-    if (kb > 40 && inChat && window.scrollY !== 0) window.scrollTo(0, 0);
+    var inInput = !!(ae && ae.tagName === 'INPUT');
+    // 입력이 끝났는데 화면이 밀린 채 남아 있으면 되돌린다 — 이 앱의 문서는 원래 스크롤되지 않는다
+    if (!zoomed && window.scrollY !== 0 && (inChat || !inInput)) window.scrollTo(0, 0);
   }
   vv.addEventListener('resize', sync);
   vv.addEventListener('scroll', sync);

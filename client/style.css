@@ -13,7 +13,12 @@ body {
 button { font: inherit; cursor: pointer; border: 0; }
 input { font: inherit; }
 
+/* 게임 화면은 문서 자체가 절대 스크롤되지 않는다 — 넘치는 내용은 안쪽 상자(.home, .lobbyBody,
+ * .sheet, .table)에서 스크롤한다. 문서가 움직이면 주소창·키보드가 오르내릴 때 화면이 같이 튄다.
+ * 기보 뷰어(replay.html)는 문서 스크롤을 쓰므로 index.html에만 붙는 클래스로 한정한다. */
+html.appPage, html.appPage body { overflow: hidden; }
 #app {
+  height: 100vh; /* dvh 미지원 브라우저 */
   height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -50,7 +55,7 @@ input { font: inherit; }
 .chip.dim { opacity: .75; }
 
 #toast {
-  position: fixed; left: 50%; bottom: calc(110px + env(safe-area-inset-bottom));
+  position: fixed; left: 50%; bottom: calc(110px + var(--kb, 0px) + env(safe-area-inset-bottom)); /* 키보드 뒤로 숨지 않게 */
   transform: translateX(-50%) translateY(20px);
   background: rgba(20,20,20,.92); color: #fff; padding: 10px 18px;
   border-radius: 12px; font-size: 14px; max-width: 88vw; text-align: center;
@@ -63,12 +68,13 @@ input { font: inherit; }
  * 문서가 밀리면 주소창 표시/숨김으로 dvh가 바뀔 때마다 화면이 튀고,
  * 키보드가 뜬 상태에서 스크롤 위치가 어긋난다. */
 .home {
-  flex: 1; min-height: 0; overflow-y: auto;
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
   display: flex; flex-direction: column;
   gap: 14px; padding: 24px; max-width: 420px; width: 100%; margin: 0 auto;
 }
 /* 내용이 짧으면 세로 가운데. justify-content:center는 넘칠 때 위쪽이 스크롤로
  * 닿지 않으므로 auto 여백으로 대신한다(스크롤 안전한 가운데 정렬). */
+.home > * { flex-shrink: 0; } /* 넘칠 때 버튼이 찌그러지지 않고 스크롤되게 */
 .home > :first-child { margin-top: auto; }
 .home > :last-child { margin-bottom: auto; }
 .home h1 { font-size: 44px; text-align: center; letter-spacing: 6px; color: #ffd34d; text-shadow: 0 3px 10px rgba(0,0,0,.4); }
@@ -86,7 +92,13 @@ input { font: inherit; }
 .connStatus { text-align: center; font-size: 12px; opacity: .6; min-height: 16px; }
 
 /* ---------- 대기실 ---------- */
-.lobby { flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 18px; }
+/* 상단 줄과 시작 버튼은 고정, 가운데(.lobbyBody)만 스크롤 */
+.lobby { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 18px 14px; }
+.lobbyBody {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.lobbyBody > *, .lobbyStart { flex-shrink: 0; }
 .lobby .codeBig {
   text-align: center; font-size: 40px; letter-spacing: 10px; font-weight: 800; color: #ffd34d;
   background: rgba(0,0,0,.25); border-radius: 16px; padding: 10px;
@@ -102,21 +114,51 @@ input { font: inherit; }
 .seatCard .nm { font-weight: 800; font-size: 16px; display: flex; gap: 6px; align-items: center; }
 .seatCard .tag { font-size: 11px; opacity: .6; }
 .lobbyHint { text-align: center; font-size: 13px; opacity: .65; }
+/* 작은 화면: 스크롤을 줄이도록 조금 촘촘하게 */
+@media (max-width: 430px), (max-height: 700px) {
+  .lobby { padding: 8px 12px 10px; }
+  .lobbyBody { gap: 10px; }
+  .lobby .codeBig { font-size: 28px; padding: 5px; border-radius: 12px; }
+  .seatCard { min-height: 84px; padding: 9px 10px; }
+}
 
 /* ---------- 게임 헤더 ---------- */
 .ghead {
   display: flex; align-items: center; gap: 8px; padding: 8px 12px;
   font-size: 13px; background: rgba(0,0,0,.25);
 }
-.ghead .score { font-weight: 800; font-size: 16px; white-space: nowrap; }
+/* 팀 이름표 — 관전자에겐 "이름·이름"이라 길 수 있다. 점수 숫자가 잘리느니 이름표를 줄인다 */
+.score .sl { font-style: normal; }
+.score.long .sl { display: inline-block; max-width: 7em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.ghInfo { display: flex; align-items: center; gap: 8px; min-width: 0; margin-right: auto; }
+.ghMeta { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ghBtns { display: flex; align-items: center; gap: 8px; flex: none; }
+.ghead .score { font-weight: 800; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #connTxt { white-space: nowrap; }
 /* 좁은 화면: 헤더 압축 — 점수·버튼이 한 줄에 들어가게 */
 @media (max-width: 430px) {
-  .ghead { gap: 5px; padding: 6px 6px; }
+  .ghead { gap: 6px; padding: 5px 8px; }
+  /* 점수 아래에 라운드·방 코드를 작게 — 한 줄에 다 늘어놓으면 375px에서 "나가기"가 52px 밀려났다 */
+  .ghInfo { flex-direction: column; align-items: flex-start; gap: 0; }
+  .ghInfo .score { max-width: 100%; }
+  .ghMeta { gap: 7px; }
+  .ghMeta .chip { padding: 0; background: none; border: 0; font-size: 10.5px; line-height: 1.25; }
+  body.office .ghMeta .chip { background: none; border: 0; }
+  .ghBtns { gap: 4px; }
   .ghead #connTxt { display: none; } /* 연결 상태는 점 색으로 충분 */
   .ghead .score { font-size: 14px; }
-  .ghead .chip { font-size: 11px; padding: 2px 7px; }
-  .ghead .btn.small { padding: 4px 8px; min-height: 30px; font-size: 12px; }
+  .ghead .btn.small { padding: 4px 6px; min-width: 31px; min-height: 34px; font-size: 12px; }
+  .score.long .sl { max-width: 3.4em; }
+  /* 위장 모드는 버튼이 하나 더 많다 — 점수가 잘리지 않게 규칙 버튼을 뺀다(홈에도 있다) */
+  body.office .ghBtns [data-act="help-open"] { display: none; }
+}
+@media (max-width: 370px) {
+  body.office .score .sl { display: none; } /* 색으로 구분된다 */
+  .score.long .sl { max-width: 2.7em; }
+}
+@media (max-width: 345px) {
+  .ghBtns [data-act="help-open"] { display: none; }
+  .ghead .score { font-size: 13px; }
 }
 .ghead .score .a { color: #ffd34d; }
 .ghead .score .b { color: #ff8d8d; }
@@ -155,9 +197,15 @@ input { font: inherit; }
 
 /* ---------- 중앙 테이블 ---------- */
 .table {
-  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  flex: 1; display: flex; flex-direction: column; align-items: center;
   gap: 8px; padding: 6px 10px; min-height: 120px; position: relative;
+  /* 바닥에 카드가 많이 쌓이면 상대 칸·손패 위로 넘치지 말고 안에서 스크롤 */
+  overflow-y: auto; overscroll-behavior: contain;
 }
+.table > * { flex-shrink: 0; }
+/* 넘칠 때 위쪽도 스크롤로 닿도록 justify-content 대신 auto 여백으로 가운데 정렬 (.home과 같은 이유) */
+.table > :first-child { margin-top: auto; }
+.table > :last-child { margin-bottom: auto; }
 .tableInfo { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
 .trickCards { display: flex; justify-content: center; min-height: 64px; align-items: center; }
 .trickCards .card { margin-left: -16px; } /* 긴 스트레이트도 화면에 들어오게 겹침 */
@@ -217,8 +265,10 @@ input { font: inherit; }
 .spDR .spBand { background: #1f7a4f; }
 
 /* ---------- 내 손패 ---------- */
-.meArea { padding: 4px 10px calc(8px + env(safe-area-inset-bottom)); background: rgba(0,0,0,.22); }
+/* 아래쪽 안전영역은 #app이 이미 비운다 — 여기서 또 더하면 아이폰에서 34px을 두 번 버린다 */
+.meArea { flex: none; padding: 4px 10px 8px; background: rgba(0,0,0,.22); }
 .meInfo { display: flex; align-items: center; gap: 6px; font-size: 13px; padding: 2px 4px 6px; min-height: 26px; flex-wrap: wrap; }
+.meInfo .chip { white-space: normal; max-width: 100%; } /* 관전 안내문처럼 긴 글은 줄을 바꾼다 — 화면 밖으로 120px 나갔다 */
 .hand {
   display: flex; justify-content: center; padding: 14px 6px 4px; min-height: 96px;
   overflow: visible; /* 겹침 간격은 JS(fitHand)가 화면 폭에 맞춰 계산 — 항상 전부 보임 */
@@ -272,7 +322,10 @@ body.office .hand .card.recvO::before { background: #9aa4ad; box-shadow: none; }
   background: #1c3b2c; border-radius: 20px 20px 0 0; width: 100%; max-width: 760px;
   padding: 20px 18px calc(20px + env(safe-area-inset-bottom));
   box-shadow: 0 -8px 30px rgba(0,0,0,.5); animation: up .18s ease-out;
+  max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); /* 가로 화면·작은 폰에서 위가 잘리지 않게 */
+  overflow-y: auto; overscroll-behavior: contain;
 }
+.backdrop.center .sheet { max-height: 86vh; max-height: 86dvh; }
 .backdrop.center .sheet { border-radius: 20px; animation: pop .15s ease-out; }
 /* 등장 애니메이션 — opacity를 넣지 않는다.
  * 앱은 방 목록 갱신·게임 액션마다 innerHTML을 통째로 다시 그리므로, 열려 있는 모달의
@@ -311,7 +364,7 @@ body.office .hand .card.recvO::before { background: #9aa4ad; box-shadow: none; }
 .play .card { margin-left: -18px; }
 .play .card:first-child { margin-left: 0; }
 .play.win { opacity: 1; }
-.playWho { position: absolute; bottom: 0; left: 0; right: 0; text-align: center; font-size: 9px; opacity: .7; white-space: nowrap; }
+.playWho { position: absolute; bottom: 0; left: -3px; right: -3px; text-align: center; font-size: 9px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- 목표 점수 선택 ---------- */
 .targetRow { display: flex; align-items: center; gap: 6px; justify-content: center; margin-bottom: 8px; flex-wrap: wrap; }
@@ -363,7 +416,8 @@ body.office .rlEmpty { color: #888; opacity: 1; }
   animation: up .18s ease-out;
 }
 .chatHead { padding-bottom: 4px; font-size: 15px; }
-.chatList { overflow-y: auto; min-height: 70px; max-height: min(32vh, calc(var(--vvh, 100vh) - 260px)); font-size: 14px; line-height: 1.6; padding: 4px 2px; }
+.chatPanel > * { flex-shrink: 0; }
+.chatList { flex-shrink: 1; overscroll-behavior: contain; overflow-y: auto; min-height: 70px; max-height: min(32vh, calc(var(--vvh, 100vh) - 260px)); font-size: 14px; line-height: 1.6; padding: 4px 2px; }
 .chatRow { word-break: break-word; }
 .chatRow b { color: #ffd34d; margin-right: 6px; }
 .chatRow.mine b { color: #9fd6ff; }
@@ -372,9 +426,33 @@ body.office .rlEmpty { color: #888; opacity: 1; }
 .chatInRow input {
   flex: 1; min-width: 0; min-height: 44px; border-radius: 12px;
   border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.25);
-  color: #fff; padding: 8px 12px; font-size: 15px;
+  color: #fff; padding: 8px 12px;
+  font-size: 16px; /* 16px 미만이면 아이폰이 입력할 때 화면을 확대해 버린다 */
 }
 .chatInRow input::placeholder { color: rgba(255,255,255,.4); }
+/* 휴대폰·태블릿: 채팅창을 상단 줄 바로 아래에 붙인다.
+ * 아래에 두면 키보드와 자리를 다퉈, 키보드가 오르내릴 때마다 브라우저가 화면을 밀었다 되돌린다.
+ * --kb로 따라가 봤지만(8월) 키보드가 다 올라온 뒤에야 값이 와서 그 사이 화면이 움직였다.
+ * 위에 두면 입력칸이 처음부터 키보드에 가리지 않고, 손패와 버튼도 계속 보인다. */
+@media (max-width: 599px), (max-height: 500px), (pointer: coarse) {
+  .chatPanel {
+    top: calc(var(--headB, 46px) + var(--vvt, 0px)); bottom: auto;
+    max-height: min(46vh, calc(var(--vvh, 100vh) - var(--headB, 46px) - 6px));
+    border-radius: 0 0 18px 18px; padding: 8px 12px 10px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.5);
+    animation-name: down;
+  }
+  .chatList { max-height: none; min-height: 48px; }
+  /* 상용구는 한 줄로 — 두 줄이면 좁은 화면에서 목록 자리를 먹는다 */
+  .chatPresets { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; gap: 6px; }
+  .chatPresets::-webkit-scrollbar { display: none; }
+  .chatPresets .btn { flex: none; }
+  .chatInRow { padding-top: 6px; }
+  .table { scrollbar-width: none; } /* 채팅이 열려 좁아진 바닥에 스크롤 막대가 비치지 않게 */
+  html.kbTight .chatHead, html.kbTight .chatPresets { display: none; } /* 닫기는 상단 줄의 채팅 버튼으로 */
+  body.office .chatPanel { box-shadow: 0 6px 20px rgba(0,0,0,.2); }
+}
+@keyframes down { from { transform: translateY(-12px); } to { transform: none; } }
 .bubble {
   position: absolute; top: calc(100% + 5px); left: 50%; transform: translateX(-50%);
   background: #fff; color: #222; font-size: 12px; font-weight: 600;
@@ -471,6 +549,7 @@ body.office .chatPanel { background: #fff; color: #222; border: 1px solid #adada
 body.office .chatRow b { color: #217346; }
 body.office .chatRow.mine b { color: #2a62c4; }
 body.office .chatInRow input { background: #fff; border: 1px solid #adadad; color: #222; }
+body.office .chatInRow input::placeholder { color: #999; }
 body.office .bubble { border: 1px solid #c8c8c8; box-shadow: 0 2px 6px rgba(0,0,0,.15); font-weight: 400; }
 body.office .meArea.myturn { box-shadow: inset 0 3px 0 #217346; }
 body.office .turnBanner { animation: none; } /* 엑셀 화면에서 깜빡이면 의심 — 펄스 끔 */
@@ -533,6 +612,8 @@ body.ghost2 #app > *:not(.xl) { opacity: .22; }
   .opp .nm { font-size: 15px; }
 }
 @media (max-height: 620px) {
+  .table { min-height: 72px; }
+  .xlFormula, .xlCols { display: none; } /* 위장 장식보다 버튼이 먼저 — 교환 확정이 화면 밖으로 밀렸다 */
   .hand { min-height: 84px; }
   .card { width: 46px; height: 66px; }
 }
@@ -540,6 +621,7 @@ body.ghost2 #app > *:not(.xl) { opacity: .22; }
  * 폭은 넓은데 높이는 더 부족해 손패·버튼이 화면 밖으로 밀려났다(가로 740x360에서 183px 초과).
  * 세로 순서: ghead + opps + table + meArea. table만 유연하게 두고 나머지를 줄인다. */
 @media (max-height: 500px) {
+  .xlMenu, .xlTabs { display: none; }
   .ghead { padding: 3px 8px; font-size: 12px; }
   .ghead .score { font-size: 14px; }
   .ghead .btn.small { min-height: 30px; padding: 3px 8px; font-size: 12px; }
