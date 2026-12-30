@@ -4,7 +4,7 @@
  *   3v1: 대역 3 + 봇 1. 같은 딜·같은 자리에 후보와 5단을 번갈아 앉힌다. v = 후보 팀 점수차 − 5단 팀 점수차
  *   bots: 봇 4. 후보 둘 대 5단 둘, 자리를 바꿔 두 번(사람이 없으니 후보와 5단의 차이는 개 약속뿐)
  * 봇은 양쪽 모두 배포된 5단 경로 그대로. 후보만 상상 속 사람 자리를 <상상 대역>으로 둔다.
- * 사용: node ml/match-partner.js <2v2|3v1|bots> <실제 대역.json> <상상 대역.json|none> <예산ms> <시드시작> <쌍수> <최대초> <out.jsonl> [dog,crn]
+ * 사용: node ml/match-partner.js <2v2|3v1|bots> <실제 대역.json> <상상 대역.json|none> <예산ms> <시드시작> <쌍수> <최대초> <out.jsonl> [dog,crn,net=<망.json>]
  *       (none = 대조군: 양쪽 모두 5단, dog = 후보에 파트너 개 약속, crn = 후보 탐색이 공통 상상 패 사용)
  * 집계: node ml/match-partner.js agg <dir> */
 'use strict';
@@ -24,7 +24,8 @@ var ex4 = INF.create(J(sh('weights-exchange4.json'))), ex3 = INF.create(J(sh('we
 function small(st) { return P.create(Object.assign({}, W5, st ? { cal: st.cal } : {})); }
 var mode = A[0], tab = J(A[1]), img = A[2] === 'none' ? null : J(A[2]), ms = +A[3], sd0 = +A[4], np = +A[5], end = Date.now() + 1000 * A[6], out = A[7], OPT = (A[8] || '').split(','), dog = OPT.indexOf('dog') >= 0, crn = OPT.indexOf('crn') >= 0;
 if (img && img.base !== 'h64') throw new Error('상상 대역은 작은 망(h64)이어야 한다');
-var five = small(null), human = img ? five.withCal(img.cal) : five, table = tab.base === 'h64' ? small(tab) : null, F = table ? null : require('./fast-net.js').load(sh('weights-super3.json'));
+var nw = OPT.filter(function (o) { return o.slice(0, 4) === 'net='; })[0];                 // net=<파일>: 후보의 플레이아웃 망(대역 보정은 h64에 맞춘 값이라 사람 자리는 h64 그대로)
+var five = small(null), fiveN = nw ? P.create(J(path.join(R, nw.slice(4)))) : five, human = img ? five.withCal(img.cal) : fiveN, table = tab.base === 'h64' ? small(tab) : null, F = table ? null : require('./fast-net.js').load(sh('weights-super3.json'));
 var T = { msN: 0, simN: 0, cN: 0, dogN: 0, nodogN: 0, msH: 0, simH: 0, cH: 0, dogH: 0, nodogH: 0 };
 function other(g, s) {                                                                  // 선언·교환은 봇과 대역이 같은 방식(카드 결정만 다르다)
   var mate = g.tichu[(s + 2) % 4] > 0;
@@ -61,7 +62,7 @@ function standin(g, s, h) {
 /* who: 좌석별 'N'(후보) | 'H'(5단) | null(대역). 반환은 team 기준 점수차 */
 function round(seed, who, team) {
   var g = new C.Game({ seed: seed, targetScore: 500 }), h = [], k = 0, bank = [0, 1, 2, 3].map(function () { return { ms: 0 }; });
-  var fp = { N: [0, 1, 2, 3].map(function (s) { return who[s] ? five : human; }), H: five };
+  var fp = { N: [0, 1, 2, 3].map(function (s) { return who[s] ? fiveN : human; }), H: five };
   while (g.phase !== 'roundEnd' && g.phase !== 'gameEnd' && ++k < 900) {
     var w = g.waitingOn(); if (!w.length) return null; var s = w[0], a = who[s] ? bot(g, s, h, bank[s], fp[who[s]], who[s]) : standin(g, s, h);
     if (!a || !g.apply(a).ok) return null;
