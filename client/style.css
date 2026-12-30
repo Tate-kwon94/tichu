@@ -268,6 +268,7 @@ html.appPage, html.appPage body { overflow: hidden; }
 /* 아래쪽 안전영역은 #app이 이미 비운다 — 여기서 또 더하면 아이폰에서 34px을 두 번 버린다 */
 .meArea { flex: none; padding: 4px 10px 8px; background: rgba(0,0,0,.22); }
 .meInfo { display: flex; align-items: center; gap: 6px; font-size: 13px; padding: 2px 4px 6px; min-height: 26px; flex-wrap: wrap; }
+.btn.bombBtn { min-height: 42px; padding: 4px 18px; font-size: 15px; } /* 급히 누르는 버튼 — 크게 */
 .meInfo .chip { white-space: normal; max-width: 100%; } /* 관전 안내문처럼 긴 글은 줄을 바꾼다 — 화면 밖으로 120px 나갔다 */
 .hand {
   display: flex; justify-content: center; padding: 14px 6px 4px; min-height: 96px;

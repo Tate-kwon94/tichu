@@ -257,13 +257,16 @@ function evalSelection() {
   }
   return { legal: false, label: '차례가 아닙니다' };
 }
+/* 폭탄 버튼이 낼 폭탄 — 깔린 것을 이기는 것 중 가장 약한 것.
+ * 내 차례에도 돌려준다: 차례가 바뀌는 순간 버튼이 사라지면 누르려던 손이 헛친다(그때만 소원 의무를 지킨다).
+ * 선일 때는 끼어들 상대가 없으니 없다. */
 function availableBomb() {
   var g = game();
-  if (!g || g.phase !== 'play' || myTurn() || !g.currentCombo || !g.you) return null;
+  if (!g || g.phase !== 'play' || !g.currentCombo || !g.you) return null;
   if (seatInfo(mySeat()).out) return null;
-  var ms = C.genMoves(g.you.hand, g.currentCombo, null).moves.filter(function (m) { return C.isBomb(m.combo.type); });
+  var ms = C.genMoves(g.you.hand, g.currentCombo, myTurn() ? g.wish : null).moves.filter(function (m) { return C.isBomb(m.combo.type); });
   if (!ms.length) return null;
-  ms.sort(function (a, b) { return a.combo.rank - b.combo.rank; });
+  ms.sort(function (a, b) { return C.beats(a.combo, b.combo) ? 1 : C.beats(b.combo, a.combo) ? -1 : 0; });
   return ms[0];
 }
 
@@ -1091,7 +1094,8 @@ function renderMeArea() {
       you.received.map(function (r) { return esc(C.cardName(r.card)); }).join(' ') + '</span>';
   }
   var bomb = availableBomb();
-  if (bomb) inf += ' <button class="btn small danger" data-act="bomb-hint">' + (state.office ? '' : '💥 ') + STR.bombHint + '</button>';
+  if (bomb) inf += ' <button class="btn small danger bombBtn" data-act="bomb">' + (state.office ? '' : '💥 ') +
+    (bomb.combo.type === 'bombstraight' ? STR.bombFlush : STR.bomb) + ' ' + C.rankLabel(bomb.combo.rank) + ' ' + STR.play + '</button>';
   /* 패 다시 받기 — 교환이 끝나고 아직 아무도 카드를 내지 않은 창에서만.
    * 팀 합의제라 내가 누른 뒤에는 파트너 대기 상태를 보여준다. */
   if (you.rerollOpen) {
@@ -1446,7 +1450,7 @@ function helpModal() {
     '<b>규칙 상세</b><br>' +
     '· 2:2 팀전. 마주 보는 자리가 한 팀, 1000점(또는 방장이 정한 점수) 선취. 진행은 반시계 방향.<br>' +
     '· 조합: 싱글/페어/트리플/풀하우스/스트레이트(5+)/연속페어. 같은 형태·장수만 더 높게 낼 수 있음.<br>' +
-    '· 폭탄: 같은 숫자 4장, 같은 무늬 연속 5장+. 무엇이든 이기고 차례 없이 끼어들기 가능.<br>' +
+    '· 폭탄: 같은 숫자 4장, 같은 무늬 연속 5장+. 무엇이든 이기고 차례 없이 끼어들기 가능. 낼 수 있을 때 뜨는 폭탄 버튼을 누르면 바로 나감.<br>' +
     '· <b>1(참새)</b>: 가장 낮은 카드, 가진 사람이 첫 턴 시작. 내면서 소원 숫자 선언 → 다른 사람은 낼 수 있으면 반드시 그 숫자를 내야 함.<br>' +
     '· <b>개</b>: 턴을 시작할 때만. 파트너에게 턴을 넘김.<br>' +
     '· <b>불사조</b>: 어떤 카드든 대신(폭탄 제외). 싱글로는 직전 카드+0.5 (용은 못 이김). -25점.<br>' +
@@ -1639,13 +1643,14 @@ function onClick(e) {
       send({ type: 'submit_exchange', give: give });
       break;
     }
-    case 'bomb-hint': {
+    case 'bomb': {
+      // 순발력 싸움이라 확인 없이 바로 낸다. 대신 0.8초 잠가 두 번 두드려도 둘째 폭탄은 안 나간다
       var bomb = availableBomb();
-      if (bomb) {
-        state.sel = {};
-        bomb.cards.forEach(function (id) { state.sel[id] = true; });
-        render();
-      }
+      if (!bomb || Date.now() - (state.bombAt || 0) < 800) break;
+      state.bombAt = Date.now();
+      state.sel = {};
+      send({ type: 'play_cards', cards: bomb.cards });
+      render();
       break;
     }
     case 'next-round': send({ type: 'next_round' }); break;

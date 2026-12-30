@@ -905,7 +905,8 @@ function handle(player, a) {
       : (a.version != null && a.version !== room.version);
     if (stale) {
       var cmb = Array.isArray(a.cards) ? C.identify(a.cards) : null;
-      if (!cmb || !C.isBomb(cmb.type)) return ackOf(a, room, err('STALE_VERSION', '상태가 갱신되었습니다'));
+      // 폭탄은 끼어들기라 늦게 와도 받는다. 단 그 사이 판이 끝나 바닥이 비었으면 새 판 첫 수로 나가 버리므로 거절
+      if (!cmb || !C.isBomb(cmb.type) || !g.currentCombo) return ackOf(a, room, err('STALE_VERSION', '상태가 갱신되었습니다'));
     }
   }
 
