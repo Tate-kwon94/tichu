@@ -7,10 +7,10 @@ env:
   MODE: bots
   TABLE: ml/standin/h64_A.json
   IMAGINE: none
-  DOG: crn,net=ml/nets6/g1_2k.json
-  BUDGET: '380'
-  SEED0: '65000000'
-  PAIRS_PER_SHARD: '200'
+  DOG: dog,crn,net=ml/nets6/g2_2k.json
+  BUDGET: '3800'
+  SEED0: '67000000'
+  PAIRS_PER_SHARD: '60'
 jobs:
   shard:
     runs-on: ubuntu-latest
