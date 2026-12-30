@@ -1,0 +1,62 @@
+#!/usr/bin/env node
+/* 6단 C — 5단 탐색(+공통 상상 패)이 오래 생각해 내린 결론을 플레이아웃 망의 정답으로 모은다 (docs/DAN6-PARTNER-DESIGN.md).
+ * 사용: node ml/gen-dan6-labels.js <예산ms> <시드시작> <판수> <최대초> <출력접두사>
+ * 짝수 시드는 탐색이 고른 수로, 홀수 시드는 지금의 작은 망이 고른 수로 판을 진행한다
+ *   — 플레이아웃은 작은 망이 두는 판이라, 탐색이 두는 판의 국면만 배우면 정작 쓰이는 국면을 못 배운다.
+ * 출력: gen-playout.js와 같은 특징 파일(.s .sn .k .a .an .y=super3 로짓 .pick=탐색이 고른 수 .hum=0)
+ *   + .v(u32 방문수) .q(f32 평균 점수/100, 미방문 0) .rd(u32 결정마다 시드 — 학습·검증을 판 단위로 나누기 위해) */
+'use strict';
+var path = require('path'), fs = require('fs'), R = path.join(__dirname, '..'), A = process.argv.slice(2);
+var C = require(R + '/shared/tichu-core.js'), B = require(R + '/shared/bots.js'), HY = require(R + '/shared/hybrid-bot.js'), P = require(R + '/shared/playout-net.js'), INF = require(R + '/shared/exchange-infer.js');
+var J = function (f) { return JSON.parse(fs.readFileSync(path.join(R, 'shared', f), 'utf8')); };
+var hy = HY.create(path.join(R, 'shared', 'weights-super3.json')), five = P.create(J('weights-playout5.json')), F = require('./fast-net.js').load(path.join(R, 'shared', 'weights-super3.json'));
+var ex4 = INF.create(J('weights-exchange4.json')), ex3 = INF.create(J('weights-exchange3.json')), decl = require(R + '/shared/declare.js').load(path.join(R, 'shared', 'weights-declare.json'));
+var ms = +A[0], sd0 = +A[1], N = +A[2], end = Date.now() + 1000 * A[3], out = A[4];
+var TY = { s: Uint16Array, sn: Uint8Array, k: Uint8Array, a: Uint8Array, an: Uint8Array, y: Float32Array, pick: Uint8Array, hum: Uint8Array, v: Uint32Array, q: Float32Array, rd: Uint32Array };
+var buf = {}, fd = {}; Object.keys(TY).forEach(function (e) { buf[e] = []; fd[e] = fs.openSync(out + '.' + e, 'w'); });
+function flush() { Object.keys(TY).forEach(function (e) { var t = TY[e].from(buf[e]); fs.writeSync(fd[e], Buffer.from(t.buffer)); buf[e].length = 0; }); }
+var si = new Uint16Array(160), ai = new Uint16Array(64), mark = new Uint8Array(56), T = { dec: 0, sims: 0, ms: 0, rounds: 0, bad: 0, same: 0 };
+function emit(sd, g, s, r, y) {
+  var i, n, c0 = buf.s.length, cs = r.cands; mark.fill(0); P.aliveInto(g, mark);
+  for (i = 0; i < 56; i++) if (mark[i]) buf.s.push(i);
+  n = P.encState(g, s, si); for (i = 0; i < n; i++) buf.s.push(si[i]);
+  buf.sn.push(buf.s.length - c0); buf.k.push(cs.length); buf.pick.push(r.pick); buf.hum.push(0); buf.rd.push(sd);
+  for (var k = 0; k < cs.length; k++) {
+    n = P.encAct(g, s, cs[k], ai); for (i = 0; i < n; i++) buf.a.push(ai[i]);
+    buf.an.push(n); buf.y.push(y[k]); buf.v.push(r.q[k] < -1e8 ? 0 : r.visits[k]); buf.q.push(r.q[k] < -1e8 ? 0 : r.q[k]);
+  }
+}
+function play(g, s, cd) {
+  if (cd.t === 'pass') return { type: 'pass_turn', seat: s };
+  var a = { type: 'play_cards', seat: s, cards: cd.c };
+  if (cd.c.indexOf('MJ') >= 0) { var w = B.botWish(g.hands[s].filter(function (x) { return cd.c.indexOf(x) < 0; }), null); if (w) a.wish = w; }
+  return a;
+}
+function decide(sd, g, s, h, bank) {
+  var mate = g.tichu[(s + 2) % 4] > 0;
+  if (g.phase === 'play' && g.turnSeat === s && !g.playedFirst[s] && !g.tichu[s] && !mate && decl.tichu(g.hands[s])) return { type: 'call_tichu', seat: s };
+  if (g.phase === 'grand' && !g.grandAnswered[s]) return { type: 'call_grand', seat: s, call: !mate && decl.grand(g.hands[s]) };
+  if (g.phase === 'exchange' && !g.exchangeGive[s]) return { type: 'submit_exchange', seat: s, give: ex4.give(g, s) || ex3.give(g, s) || B.botExchange(g, s, { keepSpecials: true }) };
+  if (!(g.phase === 'play' && g.turnSeat === s && g.finished.indexOf(s) < 0)) return B.botDecide(g, s, 'super4');
+  var t0 = Date.now(), r = hy.decidePuct(g, s, h, { wantStats: true, budgetMs: ms, c: 1.0, repCap: 1e9, fastPol: five, crn: true,
+    tm: { bank: bank, checkAt: 0.35, stopShare: 0.90, stopMargin: 0.55, maxExtra: 0, hardCap: Math.round(ms * 5000 / 3800) } });
+  var a = r.action, K = r.cands.length;
+  if (K > 1 && K < 250) {
+    T.dec++; T.sims += r.rep; T.ms += Date.now() - t0;
+    var j = five.pick(g, s, r.cands); if (j === r.pick) T.same++;
+    emit(sd, g, s, r, F.logits(F.makeRecord(g, s, r.cands, h)));
+    if (sd % 2) a = play(g, s, r.cands[j]);
+  }
+  return sd % 2 ? a : B.guardPartnerDog(g, s, B.guardPhoenixSingle(g, s, B.guardDragonSingle(g, s, B.guardPartnerTichu(g, s, a))));
+}
+for (var sd = sd0; sd < sd0 + N && Date.now() < end; sd++) {
+  var g = new C.Game({ seed: sd, targetScore: 500 }), h = [], k = 0, bank = [0, 1, 2, 3].map(function () { return { ms: 0 }; });
+  while (g.phase !== 'roundEnd' && g.phase !== 'gameEnd' && ++k < 900) {
+    var w = g.waitingOn(); if (!w.length) break; var s = w[0], a = decide(sd, g, s, h, bank[s]);
+    if (!a || !g.apply(a).ok) { T.bad++; break; }
+    if (a.type === 'pass_turn') h.push({ s: s, t: 'pass', r: 0, l: 0 });
+    else if (a.type === 'play_cards') { var la = g.lastAction; if (la && la.combo) h.push({ s: s, t: la.combo.type, r: la.combo.rank, l: la.combo.length }); else if (la && la.kind === 'dog') h.push({ s: s, t: 'dog', r: 0, l: 1 }); }
+  }
+  T.rounds++; flush();
+}
+console.log(out + ' ' + JSON.stringify(T));
