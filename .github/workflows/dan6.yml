@@ -5,10 +5,11 @@ on:
     branches: [dan6-measure]
 env:
   MODE: 2v2
-  TABLE: ml/standin/h64_A.json
-  IMAGINE: ml/standin/h64_A.json
+  TABLE: ml/standin/super3_A.json
+  IMAGINE: ml/standin/h64_B.json
+  DOG: dog
   BUDGET: '380'
-  SEED0: '60000000'
+  SEED0: '61000000'
   PAIRS_PER_SHARD: '352'
 jobs:
   shard:
@@ -23,7 +24,7 @@ jobs:
       - name: match
         run: |
           mkdir -p out; P=$(nproc); N=$(( (PAIRS_PER_SHARD + P - 1) / P )); echo "nproc=$P 프로세스당 $N쌍"
-          for p in $(seq 0 $((P-1))); do node ml/match-partner.js $MODE $TABLE $IMAGINE $BUDGET $(( SEED0 + ${{ matrix.shard }} * 10000 + p * 1000 )) $N 19800 out/s${{ matrix.shard }}_$p.jsonl & done; wait
+          for p in $(seq 0 $((P-1))); do node ml/match-partner.js $MODE $TABLE $IMAGINE $BUDGET $(( SEED0 + ${{ matrix.shard }} * 10000 + p * 1000 )) $N 19800 out/s${{ matrix.shard }}_$p.jsonl $DOG & done; wait
           node ml/match-partner.js agg out
       - uses: actions/upload-artifact@v4
         if: always()
@@ -36,6 +37,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: out, merge-multiple: true }
-      - run: node ml/match-partner.js agg out | tee -a $GITHUB_STEP_SUMMARY; echo "$MODE 실제=$TABLE 상상=$IMAGINE ${BUDGET}ms" | tee -a $GITHUB_STEP_SUMMARY
+      - run: node ml/match-partner.js agg out | tee -a $GITHUB_STEP_SUMMARY; echo "$MODE 실제=$TABLE 상상=$IMAGINE ${BUDGET}ms $DOG" | tee -a $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
         with: { name: all, path: out/ }
