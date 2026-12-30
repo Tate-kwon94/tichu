@@ -1,0 +1,76 @@
+#!/usr/bin/env node
+/* 6단 승단전 — 사람 대역 옆에 앉힌 봇끼리 비교 (docs/DAN6-PARTNER-DESIGN.md)
+ *   2v2: (봇+대역) 대 (봇+대역). 같은 딜·같은 자리에서 후보와 5단이 자리를 바꿔 두 번. v = 후보 팀 점수차의 평균
+ *   3v1: 대역 3 + 봇 1. 같은 딜·같은 자리에 후보와 5단을 번갈아 앉힌다. v = 후보 팀 점수차 − 5단 팀 점수차
+ * 봇은 양쪽 모두 배포된 5단 경로 그대로. 후보만 상상 속 사람 자리를 <상상 대역>으로 둔다.
+ * 사용: node ml/match-partner.js <2v2|3v1> <실제 대역.json> <상상 대역.json|none> <예산ms> <시드시작> <쌍수> <최대초> <out.jsonl>
+ *       (none = 대조군: 양쪽 모두 5단)
+ * 집계: node ml/match-partner.js agg <dir> */
+'use strict';
+var path = require('path'), fs = require('fs'), R = path.join(__dirname, '..'), A = process.argv.slice(2);
+if (A[0] === 'agg') {
+  var v = [], bad = 0, t = {};
+  fs.readdirSync(A[1]).filter(function (f) { return /\.jsonl$/.test(f); }).forEach(function (f) { var l = null; fs.readFileSync(path.join(A[1], f), 'utf8').split('\n').filter(Boolean).forEach(function (x) { x = JSON.parse(x); if (x.bad) bad++; else v.push(x.v); l = x.t || l; }); if (l) Object.keys(l).forEach(function (k) { t[k] = (t[k] || 0) + l[k]; }); });
+  var n = v.length, m = v.reduce(function (a, b) { return a + b; }, 0) / n, sd = Math.sqrt(v.reduce(function (a, b) { return a + (b - m) * (b - m); }, 0) / (n - 1)), se = sd / Math.sqrt(n), f = function (x) { return (x >= 0 ? '+' : '') + x.toFixed(2); };
+  console.log(path.basename(A[1]) + ': ' + n + '쌍(불량 ' + bad + ') 후보 − 5단 = ' + f(m) + ' ± ' + se.toFixed(2) + ' 점/라운드, 95% CI [' + f(m - 1.96 * se) + ', ' + f(m + 1.96 * se) + '], 쌍당 표준편차 ' + sd.toFixed(0));
+  ['N', 'H'].forEach(function (q) { console.log('  ' + (q === 'N' ? '후보' : '5단') + ': 탐색한 결정 ' + t['c' + q] + '회, 결정당 ' + (t['ms' + q] / t['c' + q]).toFixed(0) + 'ms / ' + (t['sim' + q] / t['c' + q]).toFixed(0) + '시뮬 | 파트너 선언 중 개를 들고 선 ' + t['dog' + q] + '회, 넘기지 않음 ' + t['nodog' + q] + '회'); });
+  process.exit(0);
+}
+var C = require(R + '/shared/tichu-core.js'), B = require(R + '/shared/bots.js'), HY = require(R + '/shared/hybrid-bot.js'), P = require(R + '/shared/playout-net.js');
+var J = function (f) { return JSON.parse(fs.readFileSync(f, 'utf8')); }, sh = function (f) { return path.join(R, 'shared', f); };
+var hy = HY.create(sh('weights-super3.json')), INF = require(R + '/shared/exchange-infer.js'), W5 = J(sh('weights-playout5.json'));
+var ex4 = INF.create(J(sh('weights-exchange4.json'))), ex3 = INF.create(J(sh('weights-exchange3.json'))), decl = require(R + '/shared/declare.js').load(sh('weights-declare.json'));
+function small(st) { return P.create(Object.assign({}, W5, st ? { cal: st.cal } : {})); }
+var mode = A[0], tab = J(A[1]), img = A[2] === 'none' ? null : J(A[2]), ms = +A[3], sd0 = +A[4], np = +A[5], end = Date.now() + 1000 * A[6], out = A[7];
+if (img && img.base !== 'h64') throw new Error('상상 대역은 작은 망(h64)이어야 한다');
+var five = small(null), human = img ? small(img) : five, table = tab.base === 'h64' ? small(tab) : null, F = table ? null : require('./fast-net.js').load(sh('weights-super3.json'));
+var T = { msN: 0, simN: 0, cN: 0, dogN: 0, nodogN: 0, msH: 0, simH: 0, cH: 0, dogH: 0, nodogH: 0 };
+function other(g, s) {                                                                  // 선언·교환은 봇과 대역이 같은 방식(카드 결정만 다르다)
+  var mate = g.tichu[(s + 2) % 4] > 0;
+  if (g.phase === 'play' && g.turnSeat === s && !g.playedFirst[s] && !g.tichu[s] && !mate && decl.tichu(g.hands[s])) return { type: 'call_tichu', seat: s };
+  if (g.phase === 'grand' && !g.grandAnswered[s]) return { type: 'call_grand', seat: s, call: !mate && decl.grand(g.hands[s]) };
+  if (g.phase === 'exchange' && !g.exchangeGive[s]) return { type: 'submit_exchange', seat: s, give: ex4.give(g, s) || ex3.give(g, s) || B.botExchange(g, s, { keepSpecials: true }) };
+  return null;
+}
+function bot(g, s, h, bank, fp, q) {
+  var a = other(g, s); if (a) return a;
+  if (!(g.phase === 'play' && g.turnSeat === s && g.finished.indexOf(s) < 0)) return B.botDecide(g, s, 'super4');
+  var st = globalThis.__TICHU_STAT = { sims: 0, dec: 0 }, t0 = Date.now(), m = (s + 2) % 4;
+  a = hy.decidePuct(g, s, h, { budgetMs: ms, c: 1.0, repCap: 1e9, fastPol: fp, tm: { bank: bank, checkAt: 0.35, stopShare: 0.90, stopMargin: 0.55, maxExtra: 0, hardCap: Math.round(ms * 5000 / 3800) } });
+  if (st.dec) { T['ms' + q] += Date.now() - t0; T['sim' + q] += st.sims; T['c' + q]++; }
+  a = B.guardPhoenixSingle(g, s, B.guardDragonSingle(g, s, B.guardPartnerTichu(g, s, a)));
+  if (!g.currentCombo && g.tichu[m] > 0 && g.finished.length === 0 && g.hands[s].indexOf('DG') >= 0 && g.hands[s].length > 1) { T['dog' + q]++; if (!a.cards || a.cards[0] !== 'DG') T['nodog' + q]++; }
+  return a;
+}
+function standin(g, s, h) {
+  var a = other(g, s); if (a) return a;
+  if (!(g.phase === 'play' && g.turnSeat === s && g.finished.indexOf(s) < 0)) return B.botDecide(g, s, 'normal');
+  var gm = C.genMoves(g.hands[s], g.currentCombo, g.wish), cs = gm.moves.map(function (m) { return { c: m.cards, t: m.combo.type, r: m.combo.rank, l: m.combo.length }; }), i = 0;
+  if (g.currentCombo && !gm.forced) cs.push({ t: 'pass' });
+  if (cs.length > 1) {
+    if (table) i = table.pick(g, s, cs);
+    else { var y = F.logits(F.makeRecord(g, s, cs, h)), sit = P.calSit(g, s), bv = -Infinity; for (var j = 0; j < cs.length; j++) { var z = y[j] + P.calOf(tab.cal, sit, g, cs[j]); if (z > bv) { bv = z; i = j; } } }
+  }
+  var d = cs[i]; if (d.t === 'pass') return { type: 'pass_turn', seat: s };
+  a = { type: 'play_cards', seat: s, cards: d.c };
+  if (d.c.indexOf('MJ') >= 0) { var w = B.botWish(g.hands[s].filter(function (x) { return d.c.indexOf(x) < 0; }), null); if (w) a.wish = w; }
+  return a;
+}
+/* who: 좌석별 'N'(후보) | 'H'(5단) | null(대역). 반환은 team 기준 점수차 */
+function round(seed, who, team) {
+  var g = new C.Game({ seed: seed, targetScore: 500 }), h = [], k = 0, bank = [0, 1, 2, 3].map(function () { return { ms: 0 }; });
+  var fp = { N: [0, 1, 2, 3].map(function (s) { return who[s] ? five : human; }), H: five };
+  while (g.phase !== 'roundEnd' && g.phase !== 'gameEnd' && ++k < 900) {
+    var w = g.waitingOn(); if (!w.length) return null; var s = w[0], a = who[s] ? bot(g, s, h, bank[s], fp[who[s]], who[s]) : standin(g, s, h);
+    if (!a || !g.apply(a).ok) return null;
+    if (a.type === 'pass_turn') h.push({ s: s, t: 'pass', r: 0, l: 0 });
+    else if (a.type === 'play_cards') { var la = g.lastAction; if (la && la.combo) h.push({ s: s, t: la.combo.type, r: la.combo.rank, l: la.combo.length }); else if (la && la.kind === 'dog') h.push({ s: s, t: 'dog', r: 0, l: 1 }); }
+  }
+  if (!g.roundSummary) return null; var d = g.roundSummary.deltas; return team ? d.teamB - d.teamA : d.teamA - d.teamB;
+}
+for (var i = 0; i < np && Date.now() < end; i++) {
+  var sd = sd0 + i, b = sd % 4, c = (b + 1) % 4, x, y, W1 = [null, null, null, null], W2 = [null, null, null, null];
+  if (mode === '2v2') { W1[b] = 'N'; W1[c] = 'H'; W2[b] = 'H'; W2[c] = 'N'; x = round(sd, W1, b % 2); y = round(sd, W2, c % 2); }
+  else { W1[b] = 'N'; W2[b] = 'H'; x = round(sd, W1, b % 2); y = round(sd, W2, b % 2); }
+  fs.appendFileSync(out, JSON.stringify(x == null || y == null ? { sd: sd, bad: 1, t: T } : { sd: sd, v: mode === '2v2' ? (x + y) / 2 : x - y, t: T }) + '\n');
+}

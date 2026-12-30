@@ -229,7 +229,7 @@ function create(netOrPath) {
         var cdf = gmf.moves.map(function (m) { return { c: m.cards, t: m.combo.type, r: m.combo.rank, l: m.combo.length }; });
         if (sim.currentCombo && !gmf.forced) cdf.push({ t: 'pass' });
         if (cdf.length) {
-          var cf = cdf[fastPol.pick(sim, s3, cdf)];
+          var cf = cdf[(fastPol.pick ? fastPol : fastPol[s3]).pick(sim, s3, cdf)];   // 배열이면 좌석별 망(6단: 사람 자리는 사람 성향 망)
           a = cf.t === 'pass' ? { type: 'pass_turn', seat: s3 } : { type: 'play_cards', seat: s3, cards: cf.c };
           if (cf.c && cf.c.indexOf('MJ') >= 0) {
             var wif = B.botWish(sim.hands[s3].filter(function (x) { return cf.c.indexOf(x) < 0; }), null);

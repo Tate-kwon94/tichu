@@ -94,15 +94,39 @@ function f32(o) {
   if (typeof Buffer !== 'undefined' && Buffer.from) { var b = Buffer.from(o.b64, 'base64'); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); }
   var bin = atob(o.b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Float32Array(u.buffer);
 }
+/* 사람 성향 보정(6단) — 망은 그대로 두고 국면별 가산점 몇 개만 더한다.
+ * 사람 기보 638판으로 망 전체를 가르치면 외워 버린다(배운 판 95% → 새 판 64~75% 일치). 숫자 11개는 외울 자리가 없다.
+ * calSit: 결정당 1회, 국면 번호. calOf: 후보 하나의 가산점. cal 배열의 뜻은 CAL_NAMES 순서. */
+var CAL_NAMES = ['패스|상대가 이김·무선언', '패스|선언한 상대가 이김', '패스|파트너 선언·상대가 이김', '패스|파트너가 이김·무선언',
+  '패스|파트너가 이김·파트너 선언', '패스|그 밖', '개|파트너 선언 아님', '개|파트너 선언', '폭탄', 'A·용·봉황 싱글로 받기', '선에서 낸 장수'];
+function calSit(g, seat) {
+  if (!g.currentCombo) { var p = (seat + 2) & 3; return (g.tichu[p] > 0 && g.finished.indexOf(p) < 0) ? 7 : 6; }
+  var m = (seat + 2) & 3, w = g.lastPlayerSeat, live = function (s) { return g.tichu[s] > 0 && g.finished.indexOf(s) < 0; };
+  var mt = live(m), ot = live((seat + 1) & 3) || live((seat + 3) & 3), my = g.tichu[seat] > 0;
+  if (w === m) return mt ? 4 : (ot || my) ? 5 : 3;
+  if (w >= 0 && live(w)) return 1;
+  return (mt && !ot) ? 2 : (mt || ot || my) ? 5 : 0;
+}
+function calOf(cal, sit, g, cd) {
+  if (cd.t === 'pass') return cal[sit];
+  if (cd.t === 'dog') return cal[sit];
+  var v = (cd.t === 'bomb4' || cd.t === 'bombstraight') ? cal[8] : 0;
+  if (sit >= 6) return v + cal[10] * cd.c.length;
+  if (cd.t === 'single' && (cd.r >= 14 || cd.c[0] === 'PH' || cd.c[0] === 'DR')) v += cal[9];
+  return v;
+}
 /* raw: { S:[NS,H], A:[NA,H], b:[H], (M:[H2,H], mb:[H2],) w:[H|H2] } — 행 우선 float32(base64) */
 function create(raw) {
   var S = f32(raw.S), A = f32(raw.A), b = f32(raw.b), w = f32(raw.w), M = raw.M ? f32(raw.M) : null, mb = raw.M ? f32(raw.mb) : null;
   var H = b.length, H2 = M ? mb.length : 0;
   var base = new Float32Array(H), acc = new Float32Array(H), h = new Float32Array(H), alive = new Uint8Array(56), mark = new Uint8Array(56);
   var si = new Uint16Array(160), ai = new Uint16Array(64), since = 0, i;
+  var cal = raw.cal || null;
   base.set(b);
-  function pick(g, seat, cands) {
+  /* scoresOut을 주면 후보별 점수(보정 전)를 채운다 — 보정값 맞추기·측정용 */
+  function pick(g, seat, cands, scoresOut) {
     var i, j, k, o, K = cands.length; if (K === 1) return 0;
+    var sit = cal ? calSit(g, seat) : 0;
     mark.fill(0); aliveInto(g, mark);
     if (++since > 4096) { base.set(b); alive.fill(0); since = 0; }                    // float 누적 오차 청소
     for (i = 0; i < 56; i++) if (mark[i] !== alive[i]) {
@@ -122,11 +146,14 @@ function create(raw) {
         for (j = 0; j < H; j++) if (h[j] < 0) h[j] = 0;
         for (i = 0, o = 0; i < H2; i++) { var t = mb[i]; for (j = 0; j < H; j++) t += M[o++] * h[j]; if (t > 0) s += w[i] * t; }
       }
+      if (scoresOut) scoresOut[k] = s;
+      if (cal) s += calOf(cal, sit, g, cands[k]);
       if (s > bv) { bv = s; best = k; }
     }
     return best;
   }
   return { pick: pick, H: H, H2: H2 };
 }
-return { NS: NS, NA: NA, encState: encState, encAct: encAct, aliveInto: aliveInto, create: create };
+return { NS: NS, NA: NA, encState: encState, encAct: encAct, aliveInto: aliveInto, create: create,
+  CAL_NAMES: CAL_NAMES, calSit: calSit, calOf: calOf };
 }));
