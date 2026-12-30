@@ -7,7 +7,7 @@ env:
   MODE: bots
   TABLE: ml/standin/h64_A.json
   IMAGINE: none
-  DOG: dog,crn,net=ml/nets6/g2_2k.json,c=3,same
+  DOG: dog,crn,net=ml/nets6/g2_2k.json,c=4,same
   BUDGET: '380'
   SEED0: '73000000'
   PAIRS_PER_SHARD: '200'
