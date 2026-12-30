@@ -59,6 +59,22 @@ function getExch4() {
   }
   return exch4;
 }
+// 5단 플레이아웃 망 — 가상 대국을 두는 정책을 보통봇에서 소형 신경망(3단 정책망 증류)으로 바꾼다.
+var play5 = null, play5Failed = false;
+function getPlay5() {
+  if (play5 || play5Failed) return play5;
+  // 로드 실패는 여기서 삼킨다(getExch4와 같은 이유 — 예외가 나가면 방이 영구 정지). null이면 4단과 같은 탐색이 된다.
+  try {
+    var PN = require(path.join(__dirname, '..', 'shared', 'playout-net.js'));
+    play5 = PN.create(JSON.parse(require('fs').readFileSync(
+      path.join(__dirname, '..', 'shared', 'weights-playout5.json'), 'utf8')));
+    console.log('[tichu] 5단 플레이아웃 망 로드 완료');
+  } catch (e) {
+    play5Failed = true;
+    console.error('[tichu] 5단 플레이아웃 망 로드 실패 — 4단 탐색으로 동작:', e.message);
+  }
+  return play5;
+}
 // 선언(티츄/라지) 신경망 — 66만 라운드 학습, EV 보정 임계
 var declNet = null;
 function getDeclare() {
@@ -308,7 +324,10 @@ function botAct(room, seat) {
   // 1단(super)·2단(super2)은 동결. 2단 = 1단 코드 그대로 + 교환에서 마작·개 보유(⑦).
   // 검증(2026-07-24): 950ms 240판 짝지음 +22.56점/라운드 → 점수차 66.2%. 사용자가 점수차 기준 확정.
   // 이득은 원투 완주 보너스에서 나온다(카드 점수 기여 −0.20). 1단(super) 경로는 한 줄도 건드리지 않음.
-  var isDan4 = room.botLevel === 'super4';
+  /* 5단 = 4단 경로 그대로 + 가상 대국(플레이아웃)만 소형망. 그래서 isDan4에 5단을 포함시킨다.
+   * 승단전 1,200쌍(3800ms) +24.03±2.32, 저예산(380ms) 1,200쌍 +14.94±2.28 — 기준 +4.17. */
+  var isDan5 = room.botLevel === 'super5';
+  var isDan4 = room.botLevel === 'super4' || isDan5;
   var isSuper = room.botLevel === 'super' || room.botLevel === 'super2' ||
                 room.botLevel === 'super3' || isDan4;
   var isDan3 = room.botLevel === 'super3';
@@ -355,7 +374,7 @@ function botAct(room, seat) {
   } else if ((isDan3 || isDan4) && g.phase === 'play' && g.turnSeat === seat && g.finished.indexOf(seat) < 0) {
     // 3·4단 플레이: 같은 swa 가중치 PUCT. 차이는 탐색 상한뿐 — 4단만 예산을 다 쓴다.
     a = getSuper3Bot().decidePuct(g, seat, room.playHist || [],
-      { budgetMs: DAN_BUDGET, c: 1.0, repCap: DAN_REPCAP, tm: DAN_TM });
+      { budgetMs: DAN_BUDGET, c: 1.0, repCap: DAN_REPCAP, tm: DAN_TM, fastPol: isDan5 ? getPlay5() : null });
     /* 파트너 티츄 가드 — 사용자 보고("우리 팀이 티츄했을 때 봇이 참아야").
      * 원인은 결정화가 "선언=강한 패"를 모르는 것이다(실측: 기본 결정화에서 선언 좌석
      * 완주율 24%). 그래서 탐색 세계에선 파트너 티츄가 대부분 죽고 "어차피 죽을 티츄,
@@ -832,7 +851,7 @@ function handle(player, a) {
       // 실사용(점심 소모임)에선 동시 봇게임이 드물어 허용; 트래픽이 늘면 워커 분리가 답.
       // 1단 = v6 신경망(폭2배) + PUCT(c=1.0) 하이브리드. v3-챔피언+ 직접 58.8%로 이겨 승격(고수950 대비 ~60%)
       // 악마(상대 패 열람)는 사람에게 불공정 → 제외
-      room.botLevel = ['easy', 'normal', 'hard', 'super', 'super2', 'super3', 'super4'].indexOf(a.botLevel) >= 0 ? a.botLevel : 'normal';
+      room.botLevel = ['easy', 'normal', 'hard', 'super', 'super2', 'super3', 'super4', 'super5'].indexOf(a.botLevel) >= 0 ? a.botLevel : 'normal';
       room.playHist = [];
       room.game = new C.Game({ targetScore: ts });
       room.gver++;

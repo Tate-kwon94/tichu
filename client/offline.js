@@ -5,11 +5,12 @@ var OfflineSession = (function () {
 var SAVE_KEY = 'tichu.solo';
 var NAMES = ['나', '레오', '미나', '준'];
 
-function create(handlers, resume, botLevel, superHy, declNet, exchNet, exchNet4) {
+function create(handlers, resume, botLevel, superHy, declNet, exchNet, exchNet4, playNet) {
   var C = TichuCore, B = TichuBots;
   // 새 단을 추가할 때 이 두 줄을 같이 고치지 않으면 조용히 하위 단으로 강등된다(3단 배포 때 겪음)
-  botLevel = ['easy', 'normal', 'hard', 'super', 'super2', 'super3', 'super4'].indexOf(botLevel) >= 0 ? botLevel : 'normal';
-  if (['super', 'super2', 'super3', 'super4'].indexOf(botLevel) >= 0 && !superHy) botLevel = 'hard'; // 가중치 미로드 시 안전 폴백
+  botLevel = ['easy', 'normal', 'hard', 'super', 'super2', 'super3', 'super4', 'super5'].indexOf(botLevel) >= 0 ? botLevel : 'normal';
+  if (['super', 'super2', 'super3', 'super4', 'super5'].indexOf(botLevel) >= 0 && !superHy) botLevel = 'hard'; // 가중치 미로드 시 안전 폴백
+  if (botLevel === 'super5' && !playNet) botLevel = 'super4'; // 5단 망이 없으면 4단 (app.js가 사용자에게 알린다)
   var hist = []; // 라운드 내 플레이 이력 — 초고수 신경망 입력
   var tmBank = { ms: 0 };  // 시간배분 은행 — 라운드마다 리셋(이월하면 예산 총량 전제가 깨진다)
   function trackHist(a) {
@@ -65,7 +66,8 @@ function create(handlers, resume, botLevel, superHy, declNet, exchNet, exchNet4)
       var s = w[0];
       var a = null;
       // 1단(super)·2단(super2) 동결. 2단 = 1단 그대로 + 교환에서 마작·개 보유(⑦).
-      var isDan4 = botLevel === 'super4';
+      var isDan5 = botLevel === 'super5';            // 5단 = 4단 + 소형망 플레이아웃(rooms.js와 동일)
+      var isDan4 = botLevel === 'super4' || isDan5;
       var isSuper = botLevel === 'super' || botLevel === 'super2' ||
                     botLevel === 'super3' || isDan4;
       var isDan3 = botLevel === 'super3';
@@ -102,7 +104,7 @@ function create(handlers, resume, botLevel, superHy, declNet, exchNet, exchNet4)
         a = { type: 'submit_exchange', seat: s, give: lg3 || B.botExchange(game, s, { keepSpecials: true }) };
       } else if ((isDan3 || isDan4) && game.phase === 'play' && game.turnSeat === s && game.finished.indexOf(s) < 0) {
         // 3·4단 플레이: 같은 swa 가중치 PUCT. 차이는 탐색 상한뿐 — 4단만 예산을 다 쓴다.
-        a = superHy.decidePuct(game, s, hist, { budgetMs: DAN_BUDGET, c: 1.0, repCap: DAN_REPCAP, tm: DAN_TM });
+        a = superHy.decidePuct(game, s, hist, { budgetMs: DAN_BUDGET, c: 1.0, repCap: DAN_REPCAP, tm: DAN_TM, fastPol: isDan5 ? playNet : null });
         // 파트너 티츄 가드 — 서버(rooms.js)와 같은 처리. 혼자 연습에서도 봇 파트너가 티츄를 죽이면 안 된다
         a = B.guardPartnerTichu(game, s, a);
         a = B.guardDragonSingle(game, s, a);   // 용·봉황 낭비 절제 (rooms.js와 동일)

@@ -142,7 +142,7 @@ function makeTarget(act) {
   el.setAttribute('data-card', 'S5');
   el.setAttribute('data-t', '굿굿');
   el.setAttribute('data-to', '2');
-  el.setAttribute('data-level', 'super4');
+  el.setAttribute('data-level', 'super5');
   el.setAttribute('data-target', '1000');
   el.setAttribute('data-rank', '5');
   el._closest = function (sel) {
