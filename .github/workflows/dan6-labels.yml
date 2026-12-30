@@ -5,8 +5,9 @@ on:
     branches: [dan6-labels]
 env:
   BUDGET: '3800'
-  SEED0: '70000000'
+  SEED0: '71000000'
   ROUNDS_PER_PROC: '25'
+  NET: ml/nets6/g1_2k.json
 jobs:
   shard:
     runs-on: ubuntu-latest
@@ -20,7 +21,7 @@ jobs:
       - name: labels
         run: |
           mkdir -p out; P=$(nproc); echo "nproc=$P"
-          for p in $(seq 0 $((P-1))); do node ml/gen-dan6-labels.js $BUDGET $(( SEED0 + ${{ matrix.shard }} * 10000 + p * 1000 )) $ROUNDS_PER_PROC 19800 out/s${{ matrix.shard }}_$p > out/s${{ matrix.shard }}_$p.log 2>&1 & done; wait
+          for p in $(seq 0 $((P-1))); do node ml/gen-dan6-labels.js $BUDGET $(( SEED0 + ${{ matrix.shard }} * 10000 + p * 1000 )) $ROUNDS_PER_PROC 19800 out/s${{ matrix.shard }}_$p $NET > out/s${{ matrix.shard }}_$p.log 2>&1 & done; wait
           cat out/*.log
       - uses: actions/upload-artifact@v4
         if: always()
