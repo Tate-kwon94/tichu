@@ -2,9 +2,10 @@
 /* 6단 승단전 — 사람 대역 옆에 앉힌 봇끼리 비교 (docs/DAN6-PARTNER-DESIGN.md)
  *   2v2: (봇+대역) 대 (봇+대역). 같은 딜·같은 자리에서 후보와 5단이 자리를 바꿔 두 번. v = 후보 팀 점수차의 평균
  *   3v1: 대역 3 + 봇 1. 같은 딜·같은 자리에 후보와 5단을 번갈아 앉힌다. v = 후보 팀 점수차 − 5단 팀 점수차
+ *   bots: 봇 4. 후보 둘 대 5단 둘, 자리를 바꿔 두 번(사람이 없으니 후보와 5단의 차이는 개 약속뿐)
  * 봇은 양쪽 모두 배포된 5단 경로 그대로. 후보만 상상 속 사람 자리를 <상상 대역>으로 둔다.
- * 사용: node ml/match-partner.js <2v2|3v1> <실제 대역.json> <상상 대역.json|none> <예산ms> <시드시작> <쌍수> <최대초> <out.jsonl>
- *       (none = 대조군: 양쪽 모두 5단)
+ * 사용: node ml/match-partner.js <2v2|3v1|bots> <실제 대역.json> <상상 대역.json|none> <예산ms> <시드시작> <쌍수> <최대초> <out.jsonl> [dog]
+ *       (none = 대조군: 양쪽 모두 5단, dog = 후보에 파트너 개 약속 적용)
  * 집계: node ml/match-partner.js agg <dir> */
 'use strict';
 var path = require('path'), fs = require('fs'), R = path.join(__dirname, '..'), A = process.argv.slice(2);
@@ -21,9 +22,9 @@ var J = function (f) { return JSON.parse(fs.readFileSync(f, 'utf8')); }, sh = fu
 var hy = HY.create(sh('weights-super3.json')), INF = require(R + '/shared/exchange-infer.js'), W5 = J(sh('weights-playout5.json'));
 var ex4 = INF.create(J(sh('weights-exchange4.json'))), ex3 = INF.create(J(sh('weights-exchange3.json'))), decl = require(R + '/shared/declare.js').load(sh('weights-declare.json'));
 function small(st) { return P.create(Object.assign({}, W5, st ? { cal: st.cal } : {})); }
-var mode = A[0], tab = J(A[1]), img = A[2] === 'none' ? null : J(A[2]), ms = +A[3], sd0 = +A[4], np = +A[5], end = Date.now() + 1000 * A[6], out = A[7];
+var mode = A[0], tab = J(A[1]), img = A[2] === 'none' ? null : J(A[2]), ms = +A[3], sd0 = +A[4], np = +A[5], end = Date.now() + 1000 * A[6], out = A[7], dog = A[8] === 'dog';
 if (img && img.base !== 'h64') throw new Error('상상 대역은 작은 망(h64)이어야 한다');
-var five = small(null), human = img ? small(img) : five, table = tab.base === 'h64' ? small(tab) : null, F = table ? null : require('./fast-net.js').load(sh('weights-super3.json'));
+var five = small(null), human = img ? five.withCal(img.cal) : five, table = tab.base === 'h64' ? small(tab) : null, F = table ? null : require('./fast-net.js').load(sh('weights-super3.json'));
 var T = { msN: 0, simN: 0, cN: 0, dogN: 0, nodogN: 0, msH: 0, simH: 0, cH: 0, dogH: 0, nodogH: 0 };
 function other(g, s) {                                                                  // 선언·교환은 봇과 대역이 같은 방식(카드 결정만 다르다)
   var mate = g.tichu[(s + 2) % 4] > 0;
@@ -39,7 +40,8 @@ function bot(g, s, h, bank, fp, q) {
   a = hy.decidePuct(g, s, h, { budgetMs: ms, c: 1.0, repCap: 1e9, fastPol: fp, tm: { bank: bank, checkAt: 0.35, stopShare: 0.90, stopMargin: 0.55, maxExtra: 0, hardCap: Math.round(ms * 5000 / 3800) } });
   if (st.dec) { T['ms' + q] += Date.now() - t0; T['sim' + q] += st.sims; T['c' + q]++; }
   a = B.guardPhoenixSingle(g, s, B.guardDragonSingle(g, s, B.guardPartnerTichu(g, s, a)));
-  if (!g.currentCombo && g.tichu[m] > 0 && g.finished.length === 0 && g.hands[s].indexOf('DG') >= 0 && g.hands[s].length > 1) { T['dog' + q]++; if (!a.cards || a.cards[0] !== 'DG') T['nodog' + q]++; }
+  if (dog && q === 'N') a = B.guardPartnerDog(g, s, a);
+  if (!g.currentCombo && g.tichu[m] > 0 && !g.tichu[s] && g.finished.length === 0 && g.hands[s].indexOf('DG') >= 0 && !C.genMoves(g.hands[s], null, g.wish).forced) { T['dog' + q]++; if (!a.cards || a.cards[0] !== 'DG') T['nodog' + q]++; }
   return a;
 }
 function standin(g, s, h) {
@@ -71,6 +73,7 @@ function round(seed, who, team) {
 for (var i = 0; i < np && Date.now() < end; i++) {
   var sd = sd0 + i, b = sd % 4, c = (b + 1) % 4, x, y, W1 = [null, null, null, null], W2 = [null, null, null, null];
   if (mode === '2v2') { W1[b] = 'N'; W1[c] = 'H'; W2[b] = 'H'; W2[c] = 'N'; x = round(sd, W1, b % 2); y = round(sd, W2, c % 2); }
+  else if (mode === 'bots') { W1[b] = W1[(b + 2) % 4] = W2[c] = W2[(c + 2) % 4] = 'N'; W2[b] = W2[(b + 2) % 4] = W1[c] = W1[(c + 2) % 4] = 'H'; x = round(sd, W1, b % 2); y = round(sd, W2, c % 2); }
   else { W1[b] = 'N'; W2[b] = 'H'; x = round(sd, W1, b % 2); y = round(sd, W2, b % 2); }
-  fs.appendFileSync(out, JSON.stringify(x == null || y == null ? { sd: sd, bad: 1, t: T } : { sd: sd, v: mode === '2v2' ? (x + y) / 2 : x - y, t: T }) + '\n');
+  fs.appendFileSync(out, JSON.stringify(x == null || y == null ? { sd: sd, bad: 1, t: T } : { sd: sd, v: mode === '3v1' ? x - y : (x + y) / 2, t: T }) + '\n');
 }

@@ -121,10 +121,11 @@ function create(raw) {
   var H = b.length, H2 = M ? mb.length : 0;
   var base = new Float32Array(H), acc = new Float32Array(H), h = new Float32Array(H), alive = new Uint8Array(56), mark = new Uint8Array(56);
   var si = new Uint16Array(160), ai = new Uint16Array(64), since = 0, i;
-  var cal = raw.cal || null;
+  var cal0 = raw.cal || null;
   base.set(b);
   /* scoresOut을 주면 후보별 점수(보정 전)를 채운다 — 보정값 맞추기·측정용 */
-  function pick(g, seat, cands, scoresOut) {
+  function pick(g, seat, cands, scoresOut, calNow) {
+    var cal = calNow || cal0;
     var i, j, k, o, K = cands.length; if (K === 1) return 0;
     var sit = cal ? calSit(g, seat) : 0;
     mark.fill(0); aliveInto(g, mark);
@@ -152,7 +153,9 @@ function create(raw) {
     }
     return best;
   }
-  return { pick: pick, H: H, H2: H2 };
+  /* 같은 망에 보정만 얹은 짝 — 누적 합(base)을 공유해 좌석마다 번갈아 불러도 다시 계산하지 않는다 */
+  function withCal(c) { return { pick: function (g, seat, cands, so) { return pick(g, seat, cands, so, c); }, H: H, H2: H2 }; }
+  return { pick: pick, withCal: withCal, H: H, H2: H2 };
 }
 return { NS: NS, NA: NA, encState: encState, encAct: encAct, aliveInto: aliveInto, create: create,
   CAL_NAMES: CAL_NAMES, calSit: calSit, calOf: calOf };
