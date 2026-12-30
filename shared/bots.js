@@ -665,6 +665,17 @@ function guardPartnerTichu(game, seat, action) {
   return nb || action;
 }
 
+/* 파트너 약속(6단) — 파트너가 티츄를 부르고 아직 살아 있으면, 선에서 개는 파트너에게 넘긴다.
+ * 점수용이 아니라 기대를 지키는 규칙이다: 사람은 86% 넘기고 5단은 54%(n=28), 늘 넘겨도 손해는
+ * 판당 0.2점 이하(95% 한계, docs/DAN6-PARTNER-DESIGN.md §2). 나도 선언했거나 1등이 이미 나왔으면 관여하지 않는다. */
+function guardPartnerDog(game, seat, action) {
+  if (!action || action.type !== 'play_cards' || game.phase !== 'play' || game.currentCombo) return action;
+  if (!(game.tichu[partnerOf(seat)] > 0) || game.tichu[seat] > 0 || game.finished.length) return action;
+  if (game.hands[seat].indexOf('DG') < 0) return action;
+  if (genMoves(game.hands[seat], null, game.wish).forced) return action;   // 소원을 들어줘야 하면 개를 낼 수 없다
+  return { type: 'play_cards', seat: seat, cards: ['DG'] };
+}
+
 /* 용 싱글 응수 절제(사용자 피드백 2026-08-26) — "A가 나오면 용을 거의 대부분 낸다".
  * 용으로 딴 트릭은 **상대에게 헌납**된다(엔진 규칙). 싱글 A를 용으로 잡으면
  * (바닥점수 + 용 25점)을 상대에게 주고 얻는 것은 리드뿐이다.
@@ -725,6 +736,7 @@ return {
   botTichu: botTichu,
   botExchange: botExchange,
   guardPartnerTichu: guardPartnerTichu,
+  guardPartnerDog: guardPartnerDog,
   guardPhoenixSingle: guardPhoenixSingle,
   guardDragonSingle: guardDragonSingle,
   botWish: botWish,
