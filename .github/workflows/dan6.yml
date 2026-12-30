@@ -1,0 +1,41 @@
+name: dan6
+# 6단 측정 — (봇+사람 대역) 대 (봇+사람 대역). 측정 브랜치 푸시로만 돈다(배포와 무관).
+on:
+  push:
+    branches: [dan6-measure]
+env:
+  MODE: 2v2
+  TABLE: ml/standin/h64_A.json
+  IMAGINE: ml/standin/h64_A.json
+  BUDGET: '380'
+  SEED0: '60000000'
+  PAIRS_PER_SHARD: '352'
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - name: match
+        run: |
+          mkdir -p out; P=$(nproc); N=$(( (PAIRS_PER_SHARD + P - 1) / P )); echo "nproc=$P 프로세스당 $N쌍"
+          for p in $(seq 0 $((P-1))); do node ml/match-partner.js $MODE $TABLE $IMAGINE $BUDGET $(( SEED0 + ${{ matrix.shard }} * 10000 + p * 1000 )) $N 19800 out/s${{ matrix.shard }}_$p.jsonl & done; wait
+          node ml/match-partner.js agg out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'r-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+  merge:
+    needs: shard
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - run: node ml/match-partner.js agg out | tee -a $GITHUB_STEP_SUMMARY; echo "$MODE 실제=$TABLE 상상=$IMAGINE ${BUDGET}ms" | tee -a $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with: { name: all, path: out/ }
