@@ -8,9 +8,9 @@ env:
   TABLE: ml/standin/super3_A.json
   IMAGINE: none
   DOG: dog,crn,net=ml/nets6/g5_2k.json,c=2,prior=1,fxn=ml/nets6/x12.json,ft
-  BUDGET: '380'
-  SEED0: '137000000'
-  PAIRS_PER_SHARD: '288'
+  BUDGET: '3800'
+  SEED0: '139000000'
+  PAIRS_PER_SHARD: '144'
 jobs:
   shard:
     runs-on: ubuntu-latest
