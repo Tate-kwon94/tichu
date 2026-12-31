@@ -37,12 +37,14 @@ async function ack(st, id, what) {
 function names(snap) { return snap.roomSeats.map(function (s) { return s.occupied ? s.name : null; }); }
 
 async function main() {
+  await require('./port-free.js')(PORT);
   var server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env: Object.assign({}, process.env, { PORT: String(PORT),
       CF_ACCOUNT_ID: '', CF_KV_NAMESPACE_ID: '', CF_KV_TOKEN: '',
       TICHU_STATS_FILE: require('path').join(require('os').tmpdir(), 'tichu-test-stats-' + PORT + '.json') }),
     stdio: ['ignore', 'ignore', 'pipe']
   });
+  process.on('exit', function () { server.kill(); });   // 어떤 길로 끝나도 서버를 남기지 않는다
   server.stderr.on('data', function (d) { console.error('[server]', String(d).trim()); });
   try {
     for (var i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/healthz')).ok) break; } catch (e) {} await sleep(200); }

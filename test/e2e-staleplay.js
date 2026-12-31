@@ -46,6 +46,7 @@ async function expectAck(st, id, what) {
 }
 
 async function main() {
+  await require('./port-free.js')(PORT);
   var server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env: Object.assign({}, process.env, { PORT: String(PORT),
       // 프로덕션 KV·실 전적 파일 격리 — 상속되면 테스트가 실데이터를 덮어쓴다
@@ -53,6 +54,7 @@ async function main() {
       TICHU_STATS_FILE: require('path').join(require('os').tmpdir(), 'tichu-test-stats-' + PORT + '.json') }),
     stdio: ['ignore', 'ignore', 'pipe']
   });
+  process.on('exit', function () { server.kill(); });   // 어떤 길로 끝나도 서버를 남기지 않는다
   server.stderr.on('data', function (d) { console.error('[server]', String(d).trim()); });
   try {
     for (var i = 0; i < 50; i++) {
