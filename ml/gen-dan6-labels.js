@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* 6단 C — 5단 탐색(+공통 상상 패)이 오래 생각해 내린 결론을 플레이아웃 망의 정답으로 모은다 (docs/DAN6-PARTNER-DESIGN.md).
- * 사용: node ml/gen-dan6-labels.js <예산ms> <시드시작> <판수> <최대초> <출력접두사> [플레이아웃 망.json, 기본 5단 망]
+ * 사용: node ml/gen-dan6-labels.js <예산ms> <시드시작> <판수> <최대초> <출력접두사> [플레이아웃 망.json, 기본 5단 망] [탐색 상수=1] [작은 망 추천 비중=0]
  * 짝수 시드는 탐색이 고른 수로, 홀수 시드는 지금의 작은 망이 고른 수로 판을 진행한다
  *   — 플레이아웃은 작은 망이 두는 판이라, 탐색이 두는 판의 국면만 배우면 정작 쓰이는 국면을 못 배운다.
  * 출력: gen-playout.js와 같은 특징 파일(.s .sn .k .a .an .y=super3 로짓 .pick=탐색이 고른 수 .hum=0)
@@ -38,7 +38,7 @@ function decide(sd, g, s, h, bank) {
   if (g.phase === 'grand' && !g.grandAnswered[s]) return { type: 'call_grand', seat: s, call: !mate && decl.grand(g.hands[s]) };
   if (g.phase === 'exchange' && !g.exchangeGive[s]) return { type: 'submit_exchange', seat: s, give: ex4.give(g, s) || ex3.give(g, s) || B.botExchange(g, s, { keepSpecials: true }) };
   if (!(g.phase === 'play' && g.turnSeat === s && g.finished.indexOf(s) < 0)) return B.botDecide(g, s, 'super4');
-  var t0 = Date.now(), r = hy.decidePuct(g, s, h, { wantStats: true, budgetMs: ms, c: 1.0, repCap: 1e9, fastPol: five, crn: true,
+  var t0 = Date.now(), r = hy.decidePuct(g, s, h, { wantStats: true, budgetMs: ms, c: +(A[6] || 1), repCap: 1e9, fastPol: five, priorPol: +(A[7] || 0) ? { pol: five, w: +A[7] } : null, crn: true,
     tm: { bank: bank, checkAt: 0.35, stopShare: 0.90, stopMargin: 0.55, maxExtra: 0, hardCap: Math.round(ms * 5000 / 3800) } });
   var a = r.action, K = r.cands.length;
   if (K > 1 && K < 250) {

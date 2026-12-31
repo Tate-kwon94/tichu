@@ -441,6 +441,17 @@ function create(netOrPath) {
         for (ti = 0; ti < probs.length; ti++) probs[ti] /= tS;
       }
       var K = cands.length;
+      /* 6단 재료: 어떤 수부터 볼지를 새로 가르친 작은 망에 맡긴다. priorPol = { pol, w } — w=1이면 작은 망만, 0.5면 반반(로그 확률로 섞음) */
+      var pp = opts && opts.priorPol;
+      if (pp) {
+        var ls = new Float64Array(K), lm = -Infinity, lz = 0, li;
+        pp.pol.pick(game, seat, cands, ls);
+        for (li = 0; li < K; li++) lz = Math.max(li ? lz : -Infinity, ls[li]);
+        var sz = 0; for (li = 0; li < K; li++) sz += Math.exp(ls[li] - lz);
+        for (li = 0; li < K; li++) { ls[li] = pp.w * (ls[li] - lz - Math.log(sz)) + (1 - pp.w) * Math.log(Math.max(probs[li], 1e-9)); if (ls[li] > lm) lm = ls[li]; }
+        for (li = 0, sz = 0; li < K; li++) { probs[li] = Math.exp(ls[li] - lm); sz += probs[li]; }
+        for (li = 0; li < K; li++) probs[li] /= sz;
+      }
       // ② 보유 가치: 후보별 기회비용을 미리 계산(결정론적, 상수 오프셋)
       var holdV = null;
       if (opts && opts.holdValue) {

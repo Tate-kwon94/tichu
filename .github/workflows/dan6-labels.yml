@@ -1,13 +1,13 @@
 name: dan6-labels
-# 6단 C — 5단 탐색의 결론을 모아 작은 망의 정답으로 쓴다(봇끼리 둔 판만). 라벨 브랜치 푸시로만 돈다(배포와 무관).
+# 6단 C — 탐색의 결론을 모아 작은 망의 정답으로 쓴다(봇끼리 둔 판만). 라벨 브랜치 푸시로만 돈다(배포와 무관).
 on:
   push:
     branches: [dan6-labels]
 env:
   BUDGET: '3800'
-  SEED0: '71000000'
+  SEED0: '93000000'
   ROUNDS_PER_PROC: '25'
-  NET: ml/nets6/g1_2k.json
+  NET: ml/nets6/g4_2k.json 2 1
 jobs:
   shard:
     runs-on: ubuntu-latest
