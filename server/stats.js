@@ -60,7 +60,7 @@ var BOT_ELO = { easy: 700, normal: 850, hard: 950, super: 1000, super2: 1070, su
 // (라운드당 +4.97 → 약 +30)과 같은 식(1000점 게임 ≈ 10라운드, 정규 근사)으로 승률 약 62% → +90.
 // super6 앵커 근거: 이 눈금은 사람 점수를 재는 데 쓰이므로, 봇끼리 값(380ms +80.08 → +509)이 아니라 사람처럼 교환하는
 // 대역 옆에서 한 자리를 5단에서 6단으로 바꾼 값(+34.65±4.12)을 쓴다. 같은 식으로 승률 약 76%, 한 자리는 팀 평균의 절반이라 두 배 → +400.
-var ELO_DAILY_CAP = 60;          // 하루 변동 상한 — 몰아치기 방지
+var ELO_DAILY_CAP = 100;         // 하루 변동 상한 — 몰아치기 방지
 /* 봇전 가중치 — 승패 '양쪽 모두' 절반. 대칭이어야 하는 이유:
  * 승리만 깎으면 억제가 아니라 편향이 된다(실측: 2단과 동급인 사람이 955로 수렴 →
  * 실제보다 낮게 표시된다). 대칭이면 수렴점은 실력 그대로이고
@@ -68,7 +68,9 @@ var ELO_DAILY_CAP = 60;          // 하루 변동 상한 — 몰아치기 방지
  * 파밍 자체는 Elo의 기대승률 보정(오를수록 이득 0에 수렴)과 일일 상한이 막는다. */
 var BOT_GAME_FACTOR = 0.5;
 
-function kFactor(games) { return games < 10 ? 32 : games < 30 ? 16 : 10; }
+/* 한 게임의 반영 폭. 넷이 하는 게임이라 한 사람의 실력이 더디게 드러난다 — 32/16/10(10판·30판)에선 50판을 쳐도 제 실력까지 절반만 갔다
+ * (가상 10명 모의: 50판 45% → 67%, 100판 63% → 84%, 오차는 69 → 71, 55 → 57로 거의 같다). 비슷한 상대를 이기면 +20 → +12 → +7. */
+function kFactor(games) { return games < 20 ? 40 : games < 60 ? 24 : 14; }
 function expectedScore(mine, theirs) { return 1 / (1 + Math.pow(10, (theirs - mine) / 400)); }
 
 /* 등급은 사람끼리의 위치다. 판의 대부분을 사람 넷이 쳐서 점수가 1000(시작점) 둘레에 모이는데, 봇 단수로 나누면
@@ -442,5 +444,5 @@ if (KV.enabled()) {
 module.exports = {
   recordRound: recordRound, recordGame: recordGame,
   board: board, detail: detail, brief: brief,
-  save: save, flush: flush, status: status, BOT_ELO: BOT_ELO, TIERS: TIERS, tierOf: tierOf
+  save: save, flush: flush, status: status, BOT_ELO: BOT_ELO, TIERS: TIERS, tierOf: tierOf, kFactor: kFactor
 };
