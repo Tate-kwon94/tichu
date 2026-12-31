@@ -4,7 +4,7 @@
  *   3v1: 대역 3 + 봇 1. 같은 딜·같은 자리에 후보와 5단을 번갈아 앉힌다. v = 후보 팀 점수차 − 5단 팀 점수차
  *   bots: 봇 4. 후보 둘 대 5단 둘, 자리를 바꿔 두 번(사람이 없으니 후보와 5단의 차이는 개 약속뿐)
  * 봇은 양쪽 모두 배포된 5단 경로 그대로. 후보만 상상 속 사람 자리를 <상상 대역>으로 둔다.
- * 사용: node ml/match-partner.js <2v2|3v1|bots> <실제 대역.json> <상상 대역.json|none> <예산ms> <시드시작> <쌍수> <최대초> <out.jsonl> [dog,crn,net=<망.json>,c=<탐색 상수>,cH=<상대 탐색 상수>,prior=<작은 망 추천 비중>,same]
+ * 사용: node ml/match-partner.js <2v2|3v1|bots> <실제 대역.json> <상상 대역.json|none> <예산ms> <시드시작> <쌍수> <최대초> <out.jsonl> [dog,crn,net=<망.json>,c=<탐색 상수>,cH=<상대 탐색 상수>,prior=<작은 망 추천 비중>,priorH=<상대 추천 비중>,same]
  *       (none = 대조군: 양쪽 모두 5단, dog = 후보에 파트너 개 약속, crn = 후보 탐색이 공통 상상 패 사용)
  * 집계: node ml/match-partner.js agg <dir> */
 'use strict';
@@ -25,7 +25,7 @@ function small(st) { return P.create(Object.assign({}, W5, st ? { cal: st.cal } 
 var mode = A[0], tab = J(A[1]), img = A[2] === 'none' ? null : J(A[2]), ms = +A[3], sd0 = +A[4], np = +A[5], end = Date.now() + 1000 * A[6], out = A[7], OPT = (A[8] || '').split(','), dog = OPT.indexOf('dog') >= 0, crn = OPT.indexOf('crn') >= 0;
 if (img && img.base !== 'h64') throw new Error('상상 대역은 작은 망(h64)이어야 한다');
 var nw = OPT.filter(function (o) { return o.slice(0, 4) === 'net='; })[0];                 // net=<파일>: 후보의 플레이아웃 망(대역 보정은 h64에 맞춘 값이라 사람 자리는 h64 그대로)
-var same = OPT.indexOf('same') >= 0, cc = OPT.filter(function (o) { return o.slice(0, 2) === 'c='; })[0], cN = cc ? +cc.slice(2) : 1.0, num = function (k, d) { var o = OPT.filter(function (x) { return x.slice(0, k.length + 1) === k + '='; })[0]; return o ? +o.slice(k.length + 1) : d; }, cH = num('cH', 1.0), prN = num('prior', 0);   // same: 상대도 후보와 같은 봇(탐색 상수 c만 다름)
+var same = OPT.indexOf('same') >= 0, cc = OPT.filter(function (o) { return o.slice(0, 2) === 'c='; })[0], cN = cc ? +cc.slice(2) : 1.0, num = function (k, d) { var o = OPT.filter(function (x) { return x.slice(0, k.length + 1) === k + '='; })[0]; return o ? +o.slice(k.length + 1) : d; }, cH = num('cH', 1.0), prN = num('prior', 0), prH = num('priorH', 0);   // same: 상대도 후보와 같은 봇(탐색 상수 c만 다름)
 var five = small(null), fiveN = nw ? P.create(J(path.join(R, nw.slice(4)))) : five, human = img ? five.withCal(img.cal) : fiveN, table = tab.base === 'h64' ? small(tab) : null, F = table ? null : require('./fast-net.js').load(sh('weights-super3.json'));
 var T = { msN: 0, simN: 0, cN: 0, dogN: 0, nodogN: 0, msH: 0, simH: 0, cH: 0, dogH: 0, nodogH: 0 };
 function other(g, s) {                                                                  // 선언·교환은 봇과 대역이 같은 방식(카드 결정만 다르다)
@@ -39,7 +39,7 @@ function bot(g, s, h, bank, fp, q) {
   var a = other(g, s); if (a) return a;
   if (!(g.phase === 'play' && g.turnSeat === s && g.finished.indexOf(s) < 0)) return B.botDecide(g, s, 'super4');
   var st = globalThis.__TICHU_STAT = { sims: 0, dec: 0 }, t0 = Date.now(), m = (s + 2) % 4;
-  a = hy.decidePuct(g, s, h, { budgetMs: ms, c: q === 'N' ? cN : cH, priorPol: q === 'N' && prN ? { pol: fiveN, w: prN } : null, repCap: 1e9, fastPol: fp, crn: crn && (same || q === 'N'), tm: { bank: bank, checkAt: 0.35, stopShare: 0.90, stopMargin: 0.55, maxExtra: 0, hardCap: Math.round(ms * 5000 / 3800) } });
+  a = hy.decidePuct(g, s, h, { budgetMs: ms, c: q === 'N' ? cN : cH, priorPol: (q === 'N' ? prN : prH) ? { pol: fiveN, w: q === 'N' ? prN : prH } : null, repCap: 1e9, fastPol: fp, crn: crn && (same || q === 'N'), tm: { bank: bank, checkAt: 0.35, stopShare: 0.90, stopMargin: 0.55, maxExtra: 0, hardCap: Math.round(ms * 5000 / 3800) } });
   if (st.dec) { T['ms' + q] += Date.now() - t0; T['sim' + q] += st.sims; T['c' + q]++; }
   a = B.guardPhoenixSingle(g, s, B.guardDragonSingle(g, s, B.guardPartnerTichu(g, s, a)));
   if (dog && (same || q === 'N')) a = B.guardPartnerDog(g, s, a);
