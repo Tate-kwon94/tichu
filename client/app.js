@@ -377,6 +377,7 @@ var declNetCache = null;   // 선언 신경망(~130KB)
 var exch3Cache = null;     // 3단 학습 교환 가중치(수 KB)
 var exch4Cache = null;     // 4단 학습 교환 가중치(MLP, 수 KB)
 var playCaches = {};       // 5·6단 플레이아웃 망(단별 파일, 각 ~220KB)
+var exch6Cache = null;     // 6단 교환 망(~150KB). 못 받으면 4단 교환으로 두고 다음 시작 때 다시 받는다
 var ex3Tried = false, ex4Tried = false;  // 교환 가중치 fetch 시도 여부 — 실패해도 재다운로드 반복 금지
 function startSolo(resume) {
   destroySession();
@@ -391,8 +392,8 @@ function startSolo(resume) {
     var needEx3 = ['super3', 'super4', 'super5', 'super6'].indexOf(danKey) >= 0;
     var needEx4 = ['super4', 'super5', 'super6'].indexOf(danKey) >= 0;
     var pFile = { super5: 'shared/weights-playout5.json', super6: 'shared/weights-playout6.json' }[danKey];   // 실패를 캐시하지 않는다 — 다음 시작 때 다시 받아 제 단으로 복귀
-    if (superHyCaches[wFile] && (!needEx3 || exch3Cache || ex3Tried) && (!needEx4 || exch4Cache || ex4Tried) && (!pFile || playCaches[pFile])) {
-      state.session = OfflineSession.create(handlers, resume, danKey, superHyCaches[wFile], declNetCache, exch3Cache, exch4Cache, playCaches[pFile]);
+    if (superHyCaches[wFile] && (!needEx3 || exch3Cache || ex3Tried) && (!needEx4 || exch4Cache || ex4Tried) && (!pFile || playCaches[pFile]) && (danKey !== 'super6' || exch6Cache)) {
+      state.session = OfflineSession.create(handlers, resume, danKey, superHyCaches[wFile], declNetCache, exch3Cache, exch4Cache, playCaches[pFile], exch6Cache);
       state.conn = { s: '', mode: 'offline' };
       return;
     }
@@ -406,6 +407,8 @@ function startSolo(resume) {
       needEx4 ? fetch('shared/weights-exchange4.json' + V).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
               : Promise.resolve(null),
       pFile ? fetch(pFile + V).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+              : Promise.resolve(null),
+      danKey === 'super6' ? fetch('shared/weights-exchange6.json' + V).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
               : Promise.resolve(null)
     ])
       .then(function (ws) {
@@ -413,11 +416,12 @@ function startSolo(resume) {
         if (ws[1]) declNetCache = TichuDeclare.create(ws[1]);
         if (needEx3) { ex3Tried = true; if (ws[2]) exch3Cache = TichuExchangeInfer.create(ws[2]); }
         if (needEx4) { ex4Tried = true; if (ws[3]) exch4Cache = TichuExchangeInfer.create(ws[3]); }
+        if (ws[5]) exch6Cache = TichuExchangeNet.create(ws[5]);
         if (pFile) {
           if (ws[4]) playCaches[pFile] = TichuPlayoutNet.create(ws[4]);
           else toast(danNum + ' 전용 신경망을 받지 못해 4단으로 시작합니다', { ms: 6000, warn: true });
         }
-        state.session = OfflineSession.create(handlers, resume, danKey, superHyCaches[wFile], declNetCache, exch3Cache, exch4Cache, playCaches[pFile]);
+        state.session = OfflineSession.create(handlers, resume, danKey, superHyCaches[wFile], declNetCache, exch3Cache, exch4Cache, playCaches[pFile], exch6Cache);
         state.conn = { s: '', mode: 'offline' };
       })
       .catch(function () {

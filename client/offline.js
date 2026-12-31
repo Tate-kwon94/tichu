@@ -5,7 +5,11 @@ var OfflineSession = (function () {
 var SAVE_KEY = 'tichu.solo';
 var NAMES = ['나', '레오', '미나', '준'];
 
-function create(handlers, resume, botLevel, superHy, declNet, exchNet, exchNet4, playNet) {
+function create(handlers, resume, botLevel, superHy, declNet, exchNet, exchNet4, playNet, exchNet6) {
+  // 6단 스몰 티츄는 여러 판을 상상해 정한다(rooms.js의 dan6Tichu와 동일). 준비가 안 되면 선언 망
+  var fore6 = botLevel === 'super6' && playNet && declNet && typeof TichuForesee !== 'undefined' ? TichuForesee.create({ pol: playNet, decl: declNet }) : null;
+  function tichu6(g, s) { try { return fore6.tichu(g, s, { ms: 2500 }).call; } catch (e) { return declNet.tichu(g.hands[s]); } }
+  function give6(g, s) { try { return exchNet6 ? exchNet6.give(g, s) : null; } catch (e) { return null; } }
   var C = TichuCore, B = TichuBots;
   // 새 단을 추가할 때 이 두 줄을 같이 고치지 않으면 조용히 하위 단으로 강등된다(3단 배포 때 겪음)
   botLevel = ['easy', 'normal', 'hard', 'super', 'super2', 'super3', 'super4', 'super5', 'super6'].indexOf(botLevel) >= 0 ? botLevel : 'normal';
@@ -84,7 +88,7 @@ function create(handlers, resume, botLevel, superHy, declNet, exchNet, exchNet4,
       var mateDecl = game.tichu[(s + 2) % 4] > 0;   // 파트너 선언 시 봇은 안 부른다 (사용자 보고)
       var wantTichu = game.phase === 'play' && game.turnSeat === s && !game.playedFirst[s] && !game.tichu[s] &&
         !mateDecl &&
-        (isSuper && declNet ? declNet.tichu(game.hands[s])
+        (isDan6 && fore6 ? tichu6(game, s) : isSuper && declNet ? declNet.tichu(game.hands[s])
           : (botLevel !== 'easy' && !isSuper && B.botTichu(game.hands[s])));
       if (wantTichu) {
         a = { type: 'call_tichu', seat: s };
@@ -96,7 +100,8 @@ function create(handlers, resume, botLevel, superHy, declNet, exchNet, exchNet4,
         // 4단 교환: MLP(40만 딜에서 3단 선형 대비 +1.03±0.15).
         // 폴백 순서: MLP → 3단 선형 → 2단 규칙. app.js가 4단일 때 선형도 함께 받으므로
         // "직전에 3단을 했는지"에 따라 강도가 달라지지 않는다.
-        var lg4 = exchNet4 ? exchNet4.give(game, s) : null;
+        var lg4 = isDan6 ? give6(game, s) : null;   // 6단 교환 망 → 없으면 4단 교환
+        if (!lg4 && exchNet4) lg4 = exchNet4.give(game, s);
         if (!lg4 && exchNet) lg4 = exchNet.give(game, s);
         a = { type: 'submit_exchange', seat: s, give: lg4 || B.botExchange(game, s, { keepSpecials: true }) };
       } else if (isDan3 && game.phase === 'exchange' && !game.exchangeGive[s]) {

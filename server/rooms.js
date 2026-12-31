@@ -75,6 +75,26 @@ function getPlayNet(dan) {
   }
   return playNets[dan];
 }
+// 6단은 카드를 내기 전의 두 결정도 바꾼다: 교환 = 상상 대국이 가르친 망, 스몰 티츄 = 그 자리에서 여러 판을 상상해 정한다.
+var dan6Exch, dan6Fore;                        // undefined = 아직 안 읽음, null = 실패(원래 방식으로 둔다)
+function getDan6Exch() {
+  if (dan6Exch !== undefined) return dan6Exch;
+  try {
+    dan6Exch = require(path.join(__dirname, '..', 'shared', 'exchange-net.js')).create(JSON.parse(require('fs').readFileSync(
+      path.join(__dirname, '..', 'shared', 'weights-exchange6.json'), 'utf8')));
+    console.log('[tichu] 6단 교환 망 로드 완료');
+  } catch (e) { dan6Exch = null; console.error('[tichu] 6단 교환 망 로드 실패 — 4단 교환으로 폴백:', e.message); }
+  return dan6Exch;
+}
+function dan6Give(g, seat) {
+  try { var n = getDan6Exch(); return n ? n.give(g, seat) : null; } catch (e) { console.error('[tichu] 6단 교환 실패 — 4단 교환으로 폴백:', e.message); return null; }
+}
+function dan6Tichu(g, seat, pol) {
+  try {
+    if (dan6Fore === undefined) dan6Fore = require(path.join(__dirname, '..', 'shared', 'foresee.js')).create({ pol: pol, decl: getDeclare() });
+    return dan6Fore.tichu(g, seat, { ms: 2500 }).call;
+  } catch (e) { console.error('[tichu] 6단 선언 판단 실패 — 선언 망으로 폴백:', e.message); return getDeclare().tichu(g.hands[seat]); }
+}
 // 선언(티츄/라지) 신경망 — 66만 라운드 학습, EV 보정 임계
 var declNet = null;
 function getDeclare() {
@@ -355,7 +375,7 @@ function botAct(room, seat) {
   // 거의 확실히 한쪽의 실패(−100/−200)를 만든다 (사용자 보고 2026-08-26)
   var mateDecl = g.tichu[(seat + 2) % 4] > 0;
   var superTichu = isSuper && p && p.isBot && g.phase === 'play' && g.turnSeat === seat &&
-    !g.playedFirst[seat] && !g.tichu[seat] && !mateDecl && getDeclare().tichu(g.hands[seat]);
+    !g.playedFirst[seat] && !g.tichu[seat] && !mateDecl && (play6 ? dan6Tichu(g, seat, play6) : getDeclare().tichu(g.hands[seat]));
   var heurTichu = !isSuper && p && p.isBot && room.botLevel !== 'easy' && g.phase === 'play' &&
     g.turnSeat === seat && !g.playedFirst[seat] && !g.tichu[seat] && !mateDecl && B.botTichu(g.hands[seat]);
   if (superTichu || heurTichu) {
@@ -366,9 +386,11 @@ function botAct(room, seat) {
     a = { type: 'submit_exchange', seat: seat, give: B.botExchange(g, seat, { keepSpecials: true }) }; // ⑦ 2단 전용
   } else if (isDan4 && g.phase === 'exchange' && !g.exchangeGive[seat]) {
     // 4단 교환: MLP 랭커 — 40만 딜에서 3단 선형 대비 +1.03±0.15(6.9σ). 실패 시 3단 선형으로 폴백
-    var e4 = getExch4();                                   // 실패 시 null
+    // 6단 교환: 손패 전체를 보는 망(상상 대국이 정답). 실패 시 4단 교환
+    var e6 = play6 ? dan6Give(g, seat) : null;
+    var e4 = e6 ? null : getExch4();                       // 실패 시 null
     a = { type: 'submit_exchange', seat: seat,
-          give: (e4 && e4.give(g, seat)) || getExch3().give(g, seat) ||
+          give: e6 || (e4 && e4.give(g, seat)) || getExch3().give(g, seat) ||
                 B.botExchange(g, seat, { keepSpecials: true }) };
   } else if (isDan3 && g.phase === 'exchange' && !g.exchangeGive[seat]) {
     // 3단 교환: 손패별 학습 교환(선형) — 게이트 +2.18±0.75, 후보 부족 시 2단 규칙 폴백

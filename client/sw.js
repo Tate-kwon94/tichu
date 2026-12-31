@@ -30,6 +30,9 @@ var ASSETS = [
   'shared/weights-exchange4.json?' + V,   // 4단 교환 MLP(수 KB) — 정책망 8MB는 설치 시 받지 않는다
   'shared/playout-net.js?' + V,
   'shared/weights-playout5.json?' + V,    // 5단 플레이아웃 망(~220KB)
+  'shared/exchange-net.js?' + V,
+  'shared/foresee.js?' + V,
+  'shared/weights-exchange6.json?' + V,   // 6단 교환 망(~150KB)
   'shared/weights-playout6.json?' + V,    // 6단 망(~220KB) — 플레이아웃과 첫 추천
   'manifest.webmanifest',
   'icons/icon.svg',
