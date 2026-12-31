@@ -59,7 +59,7 @@ function getExch4() {
   }
   return exch4;
 }
-// 5·6단 플레이아웃 망 — 가상 대국을 두는 정책을 보통봇에서 소형 신경망으로 바꾼다(5단=3단 정책망 증류, 6단=탐색이 가르친 3세대).
+// 5·6단 플레이아웃 망 — 가상 대국을 두는 정책을 보통봇에서 소형 신경망으로 바꾼다(5단=3단 정책망 증류, 6단=탐색이 가르친 5세대).
 var playNets = {};                             // 단 → 망 | null(로드 실패 — 매번 다시 시도하지 않는다)
 function getPlayNet(dan) {
   if (dan in playNets) return playNets[dan];

@@ -15,7 +15,8 @@ var WF = R + '/shared/weights-playout6.json';
 
 // 1) 망 동결 — 승단전에서 측정한 그 파일인가 (바꾸려면 파일명도 바꾸고 다시 승단전)
 var sha = require('crypto').createHash('sha256').update(fs.readFileSync(WF)).digest('hex');
-assert.strictEqual(sha, '9ef5676082082ab5f56167e2a4cf2aa9b0f76355828716252190e8acd6fc6eba', '6단 망 파일이 승단전에서 측정한 것과 다르다');
+assert.strictEqual(sha, '397610701df64fa383f2e6cbca0529b3b386540b4c7b5f0c078362ebeeb5a6f6', '6단 망 파일이 승단전에서 측정한 것과 다르다');
+assert.strictEqual(require('crypto').createHash('sha256').update(fs.readFileSync(R + '/shared/weights-exchange6.json')).digest('hex'), '871b06728266ba058851e665ab641655f6e8e1266ce30b99af4c90751c84672d', '6단 교환 망 파일이 승단전에서 측정한 것과 다르다');
 
 // 탐색을 가로채 옵션만 기록한다. 둔 수는 "가장 낮은 카드" — 개를 넘길 자리에서 가드가 고치는지 보려고
 // 스몰 티츄 판단을 가로챈다 — 6단만 이 답을 따라야 한다
