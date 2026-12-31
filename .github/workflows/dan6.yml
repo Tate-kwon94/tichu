@@ -7,9 +7,9 @@ env:
   MODE: bots
   TABLE: ml/standin/super3_A.json
   IMAGINE: none
-  DOG: dog,crn,net=ml/nets6/g5_2k.json,netH=ml/nets6/g4_2k.json,c=2,cH=2,prior=1,priorH=1,same
+  DOG: dog,crn,net=ml/nets6/g5_2k.json,c=2,prior=1,fxn=ml/nets6/x12.json,ft
   BUDGET: '380'
-  SEED0: '120000000'
+  SEED0: '136000000'
   PAIRS_PER_SHARD: '200'
 jobs:
   shard:
