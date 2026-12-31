@@ -4,13 +4,13 @@ on:
   push:
     branches: [dan6-measure]
 env:
-  MODE: 2v2
+  MODE: bots
   TABLE: ml/standin/super3_A.json
   IMAGINE: none
-  DOG: dog,crn,net=ml/nets6/g4_2k.json,c=2,prior=1
-  BUDGET: '3800'
-  SEED0: '84000000'
-  PAIRS_PER_SHARD: '144'
+  DOG: dog,crn,net=ml/nets6/g5_2k.json,netH=ml/nets6/g4_2k.json,c=2,cH=2,prior=1,priorH=1,same
+  BUDGET: '380'
+  SEED0: '120000000'
+  PAIRS_PER_SHARD: '200'
 jobs:
   shard:
     runs-on: ubuntu-latest
