@@ -40,7 +40,7 @@ function other(g, s) {                                                          
 }
 function ahead(g, s) {                                                                  // 7단: 행동이면 그대로 둔다, true면 "이번 차례엔 부르지 않기로 정함", null이면 원래 방식
   var t0 = Date.now(), r;
-  if (XN && g.phase === 'exchange' && !g.exchangeGive[s]) { r = XN.give(g, s); T.fxC++; T.fxMs += Date.now() - t0; return { type: 'submit_exchange', seat: s, give: r }; }
+  if (XN && g.phase === 'exchange' && !g.exchangeGive[s]) { r = XN.give(g, s, { kind: OPT.indexOf('kind') >= 0 }); T.fxC++; T.fxMs += Date.now() - t0; return { type: 'submit_exchange', seat: s, give: r }; }
   if (FX && g.phase === 'exchange' && !g.exchangeGive[s]) { r = fore.exchange(g, s); T.fxC++; T.fxMs += Date.now() - t0; return { type: 'submit_exchange', seat: s, give: r.give }; }
   if (FT && g.phase === 'play' && g.turnSeat === s && !g.playedFirst[s] && !g.tichu[s] && !(g.tichu[(s + 2) % 4] > 0)) { r = fore.tichu(g, s); T.ftC++; T.ftMs += Date.now() - t0; if (r.call) { T.ftY++; return { type: 'call_tichu', seat: s }; } return true; }
   return null;

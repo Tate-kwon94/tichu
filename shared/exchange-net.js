@@ -40,8 +40,15 @@ function create(w) {
       }
     }
   }
-  function give(g, seat) {
-    var bv = -Infinity, x = {}; all(g, seat, function (l, m, r, v) { if (v > bv) { bv = v; x[(seat + 1) % 4] = l; x[(seat + 2) % 4] = m; x[(seat + 3) % 4] = r; } }); return x;
+  /* 파트너 약속(kind): 파트너에게는 손의 높은 일반 카드 세 장 중 하나, 또는 봉황·용만 준다.
+   * 사람들의 실제 교환 습관이 그렇다. 상대에게 줄 두 장은 망이 자유롭게 고른다. */
+  function kindSet(hand) {
+    var h = hand.filter(function (c) { return !C.isSpecial(c); }).sort(function (a, b) { return C.rankOf(b) - C.rankOf(a); }), low = h.length ? C.rankOf(h[Math.min(2, h.length - 1)]) : 0, ok = { PH: 1, DR: 1 };
+    h.forEach(function (c) { if (C.rankOf(c) >= low) ok[c] = 1; }); return ok;
+  }
+  function give(g, seat, opt) {
+    var ok = opt && opt.kind ? kindSet(g.hands[seat]) : null;
+    var bv = -Infinity, x = {}; all(g, seat, function (l, m, r, v) { if (v > bv && (!ok || ok[m])) { bv = v; x[(seat + 1) % 4] = l; x[(seat + 2) % 4] = m; x[(seat + 3) % 4] = r; } }); return x;
   }
   function top(g, seat, n) { var a = []; all(g, seat, function (l, m, r, v) { a.push([l, m, r, v]); }); a.sort(function (p, q) { return q[3] - p[3]; }); return a.slice(0, n); }
   return { give: give, top: top, all: all };
