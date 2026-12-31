@@ -316,6 +316,15 @@ function recordRound(seatNames, summary) {
   scheduleSave();
 }
 
+/* 중간에 멈춘 게임의 승자 — STOP_ROUNDS 라운드 이상 치고, 앞선 팀 점수가 상대의 STOP_RATIO배 이상이면 그 팀. 아니면 null(세지 않는다).
+ * 끝까지 간 실제 게임에서 이 조건에 든 팀이 끝내 이긴 비율은 96%였다(109/114). 상대가 0점 이하면 앞선 팀이 0점보다 높기만 하면 된다. */
+var STOP_ROUNDS = 4, STOP_RATIO = 1.5;
+function stoppedWinner(tot, rounds) {
+  var hi = Math.max(tot.teamA, tot.teamB), lo = Math.min(tot.teamA, tot.teamB);
+  if (rounds < STOP_ROUNDS || hi === lo || hi <= 0 || hi < STOP_RATIO * lo) return null;
+  return tot.teamA > tot.teamB ? 'A' : 'B';
+}
+
 /* 게임(목표점수 도달) 종료 시 호출 — 승패·파트너 궁합·Elo.
  * seatNames[s] = 사람 닉네임 또는 null(봇), seatBots[s] = 봇 단수 키('super2' 등) 또는 null. */
 function recordGame(seatNames, winnerTeam, seatBots) {
@@ -446,5 +455,6 @@ if (KV.enabled()) {
 module.exports = {
   recordRound: recordRound, recordGame: recordGame,
   board: board, detail: detail, brief: brief,
-  save: save, flush: flush, status: status, BOT_ELO: BOT_ELO, TIERS: TIERS, tierOf: tierOf, kFactor: kFactor
+  save: save, flush: flush, status: status, BOT_ELO: BOT_ELO, TIERS: TIERS, tierOf: tierOf, kFactor: kFactor,
+  stoppedWinner: stoppedWinner, STOP_ROUNDS: STOP_ROUNDS, STOP_RATIO: STOP_RATIO
 };

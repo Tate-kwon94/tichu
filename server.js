@@ -47,6 +47,7 @@ function shutdown(sig) {
   var hard = setTimeout(function () { process.exit(0); }, 20000);
   if (hard.unref) hard.unref();
   var glog = require('./server/gamelog.js');
+  rooms.settleAll();   // 살아 있는 방의 멈춘 게임 — 전적 저장보다 먼저
   Promise.resolve(Promise.all([stats.flush(), glog.flush()]))
     .catch(function (e) { console.error('[tichu] 종료 플러시 실패:', e && e.message); })
     .then(function () { clearTimeout(hard); process.exit(0); });

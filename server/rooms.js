@@ -110,6 +110,7 @@ function getDeclare() {
 function recordStats(room, g) {
   if (!g.roundSummary || room.lastSummary === g.roundSummary) return;
   room.lastSummary = g.roundSummary;
+  room.stopped = null;
   var names = [0, 1, 2, 3].map(function (s) {
     var p = room.seats[s];
     return (p && !p.isBot) ? p.name : null;      // 봇은 집계 제외
@@ -128,8 +129,22 @@ function recordStats(room, g) {
   try {
     STATS.recordRound(names, g.roundSummary);
     if (g.roundSummary.gameOver) STATS.recordGame(names, g.roundSummary.winnerTeam, bots);
+    // 여기서 게임이 멈추면 쓸 것. 나간 자리는 봇으로 바뀌므로 이 라운드에 앉아 있던 사람을 적어 둔다
+    else room.stopped = { names: names, bots: bots, tot: g.roundSummary.totals, rounds: g.roundSummary.round };
   } catch (e) { console.error('[tichu] 전적 기록 실패', e.message); }
 }
+
+/* 게임이 목표 점수 전에 멈췄을 때 — 방이 사라질 때, 대기실로 갈 때, 새 게임을 할 때, 서버가 꺼질 때.
+ * 크게 앞선 팀이 있으면(stats.stoppedWinner) 그 팀의 승리로 센다. 적어 둔 것을 지우고 시작하므로 두 번 세지 않는다. */
+function settleStopped(room) {
+  var s = room.stopped; room.stopped = null;
+  if (!s) return;
+  try {
+    var w = STATS.stoppedWinner(s.tot, s.rounds);
+    if (w) STATS.recordGame(s.names, w, s.bots);
+  } catch (e) { console.error('[tichu] 멈춘 게임 기록 실패', e.message); }
+}
+function settleAll() { rooms.forEach(settleStopped); }
 
 // 플레이 이력(라운드 내 최근 수) — 초고수 신경망 입력. 라운드 경계에서 리셋
 function trackHist(room, act, g) {
@@ -474,6 +489,7 @@ function unbindPlayer(p) {
 }
 function destroyRoom(room, reason) {
   clearBotTimer(room);
+  settleStopped(room);
   room.seats.forEach(function (p) {
     if (p && !p.isBot) {
       sendTo(p, { type: 'left_room', reason: reason || 'room_closed' });
@@ -972,6 +988,7 @@ function handle(player, a) {
         return ackOf(a, room, err('BAD_PHASE', '게임이 끝난 뒤에만 돌아갈 수 있습니다'));
       }
       clearBotTimer(room);
+      settleStopped(room);
       room.game = null;
       room.playHist = [];
       room.lastSummary = null;
@@ -998,6 +1015,7 @@ function handle(player, a) {
 
   var res = g.apply(engineAction);
   if (!res.ok) return ackOf(a, room, res.error);
+  if (engineAction.type === 'restart') settleStopped(room);
   room.gver++;
   trackHist(room, engineAction, g);
   room.lastActivity = now();
@@ -1142,5 +1160,6 @@ module.exports = {
   detachSSE: detachSSE,
   attachPoll: attachPoll,
   startGC: startGC,
+  settleAll: settleAll,
   stats: stats
 };

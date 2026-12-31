@@ -75,6 +75,7 @@ CANNOT_PASS_LEAD, STALE_VERSION, BAD_REQUEST, RATE_LIMITED, KICKED`
   - `persist`는 영구저장(Cloudflare KV) 운영 상태 — rev=배포 커밋 7자, probe=read/write/readonly/error.
   - 진단 세부(config·hint)는 `?diag=<TICHU_DIAG>` 일치 시에만 포함.
 - `GET /stats?name=<닉네임>` → `{ detail: {games, wins, elo, tier, tiers{silver,gold,diamond}, anchors{dan1,dan2,dan3}, partners...} }`
+- 게임이 목표 점수 전에 멈추면(모두 나감·대기실로·새 게임·서버 종료) 4라운드 이상 치고 점수가 상대의 1.5배 이상일 때 앞선 팀의 승리로 센다(`stats.stoppedWinner`).
 
 ## GET /gamelog/* — 기보 (인증 없음, /stats와 같은 위협 모델)
 라운드가 끝난 손패는 공개 정보라 노출해도 게임에 영향이 없다. 사람이 참여한 라운드만 기록된다.

@@ -672,6 +672,7 @@ body.ghost2 #app > *:not(.xl) { opacity: .22; }
 .stTag i { font-style: normal; opacity: .5; font-size: 10.5px; }
 
 .stSub { font-size: 12px; font-weight: 700; opacity: .8; margin: 12px 0 7px; }
+.stNote { font-size: 11px; line-height: 1.5; opacity: .6; margin: 8px 2px 0; word-break: keep-all; }
 
 /* 파트너 궁합 — 막대로 직관화 */
 .stPartners { display: flex; flex-direction: column; gap: 5px; }

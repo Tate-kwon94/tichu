@@ -36,6 +36,7 @@ var STR = {
   rulesBtn: '📖 규칙 보기',
   rulesBtnPlain: '규칙 보기',
   firstTimeHint: '처음이라면 「선언 안 함」을 누르세요',
+  stoppedNote: '게임이 중간에 멈춰도 4라운드 이상 치고 점수가 상대의 1.5배 이상이면 앞선 팀의 승리로 셉니다',
   leaveConfirm: '정말 나가시겠어요?\n게임 중이면 빈자리는 봇이 이어받습니다.\n(방 목록에서 「이어받기」로 다시 돌아올 수 있어요)',
   wishCancel: '취소 — 카드 다시',
   targetScore: '목표 점수',

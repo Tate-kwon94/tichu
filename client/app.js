@@ -1428,7 +1428,8 @@ function statsModal() {
             '<span class="stElo2">' + (r.elo != null ? r.elo : '–') + (r.provisional ? '?' : '') + '</span>' +
             '<span class="stRate">' + pct(r.wins, r.games) + '</span>' +
             '<span class="stGames">' + r.games + '판</span></div>';
-        }).join('') + '</div>';
+        }).join('') + '</div>' +
+        '<div class="stNote">' + STR.stoppedNote + '</div>';
     }
   }
 
