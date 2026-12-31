@@ -63,7 +63,7 @@ var BOT_ELO = { easy: 700, normal: 850, hard: 950, super: 1000, super2: 1070, su
 var ELO_DAILY_CAP = 60;          // 하루 변동 상한 — 몰아치기 방지
 /* 봇전 가중치 — 승패 '양쪽 모두' 절반. 대칭이어야 하는 이유:
  * 승리만 깎으면 억제가 아니라 편향이 된다(실측: 2단과 동급인 사람이 955로 수렴 →
- * 브론즈로 표시. 티어의 의미 "골드=2단 격파"가 깨진다). 대칭이면 수렴점은 실력 그대로이고
+ * 실제보다 낮게 표시된다). 대칭이면 수렴점은 실력 그대로이고
  * 봇 게임의 '학습 속도'만 절반이 되어, 순위는 사람끼리의 대전이 더 크게 좌우한다.
  * 파밍 자체는 Elo의 기대승률 보정(오를수록 이득 0에 수렴)과 일일 상한이 막는다. */
 var BOT_GAME_FACTOR = 0.5;
@@ -71,11 +71,11 @@ var BOT_GAME_FACTOR = 0.5;
 function kFactor(games) { return games < 10 ? 32 : games < 30 ? 16 : 10; }
 function expectedScore(mine, theirs) { return 1 / (1 + Math.pow(10, (theirs - mine) / 400)); }
 
+/* 등급은 사람끼리의 위치다. 판의 대부분을 사람 넷이 쳐서 점수가 1000(시작점) 둘레에 모이는데, 봇 단수로 나누면
+ * 봇과 붙어 본 적 없는 사람도 "1단 아래"가 된다. 1000점을 상대로 이길 확률: 950 = 43%, 1050 = 57%, 1150 = 70%. */
+var TIERS = { silver: 950, gold: 1050, diamond: 1150 };
 function tierOf(elo) {
-  if (elo >= BOT_ELO.super2 + 100) return 'diamond';
-  if (elo >= BOT_ELO.super2) return 'gold';
-  if (elo >= BOT_ELO.super) return 'silver';
-  return 'bronze';
+  return elo >= TIERS.diamond ? 'diamond' : elo >= TIERS.gold ? 'gold' : elo >= TIERS.silver ? 'silver' : 'bronze';
 }
 
 function blank() {
@@ -400,7 +400,8 @@ function detail(name) {
     rate: s.games ? s.wins / s.games : 0,
     elo: Math.round(s.elo), eloPeak: Math.round(s.eloPeak || s.elo),
     tier: tierOf(s.elo), provisional: s.games < 10,
-    anchors: { dan1: BOT_ELO.super, dan2: BOT_ELO.super2, dan3: BOT_ELO.super3 },
+    tiers: TIERS,
+    anchors: { dan1: BOT_ELO.super, dan2: BOT_ELO.super2, dan3: BOT_ELO.super3 },   // 옛 화면(v44까지)이 쓴다
     rounds: s.rounds, ppr: s.rounds ? s.pts / s.rounds : 0,
     tichu: s.tichu, tichuOk: s.tichuOk, grand: s.grand, grandOk: s.grandOk,
     oneTwo: s.oneTwo, partners: partners
@@ -441,5 +442,5 @@ if (KV.enabled()) {
 module.exports = {
   recordRound: recordRound, recordGame: recordGame,
   board: board, detail: detail, brief: brief,
-  save: save, flush: flush, status: status, BOT_ELO: BOT_ELO
+  save: save, flush: flush, status: status, BOT_ELO: BOT_ELO, TIERS: TIERS, tierOf: tierOf
 };

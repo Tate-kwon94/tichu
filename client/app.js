@@ -1349,28 +1349,24 @@ function openStats() {
  * 디자인: 상단에 내 요약 카드(큰 숫자), 아래 리더보드. 위장 모드에선 숫자만 남는 표로 바뀐다. */
 function pct(n, d) { return d ? Math.round(100 * n / d) + '%' : '–'; }
 var TIER_LBL = { bronze: '브론즈', silver: '실버', gold: '골드', diamond: '다이아' };
-// 티어 기준은 봇 단수 — 동결돼 있어 흔들리지 않는 절대 척도
+// 등급은 사람끼리의 위치 — 1000점(시작점)이 보통, 기준값은 서버(stats.js TIERS)가 준다
 function tierHint(t) {
-  return t === 'diamond' ? '2단보다 확실히 강함'
-    : t === 'gold' ? '2단 격파권'
-    : t === 'silver' ? '1단 ~ 2단 사이'
-    : '1단 아래';
+  return t === 'diamond' ? '보통 상대를 열 번에 일곱 번 이길 실력'
+    : t === 'gold' ? '보통보다 뚜렷이 강함'
+    : t === 'silver' ? '보통 (1000점에서 시작)'
+    : '아직 보통보다 아래';
 }
 
-/* 봇 앵커 위의 내 위치 — 이 설계의 요점.
- * 1단·2단은 동결이라 눈금이 흔들리지 않는다. "나는 2단보다 30점 아래"가 절대적 의미를 갖는다. */
+/* 등급 경계 위의 내 위치 */
 function eloScaleHtml(me) {
-  var a = me.anchors || { dan1: 1000, dan2: 1070 };
-  var top = a.dan3 || a.dan2;
-  var lo = a.dan1 - 180, hi = top + 180;                // 눈금 범위
+  var a = me.tiers || { silver: 950, gold: 1050, diamond: 1150 };
+  var lo = a.silver - 100, hi = a.diamond + 100;        // 눈금 범위
   function pos(v) { return Math.max(0, Math.min(100, 100 * (v - lo) / (hi - lo))); }
   var mine = Math.max(lo, Math.min(hi, me.elo != null ? me.elo : 1000));
   return '<div class="stScale">' +
     '<div class="stScaleBar">' +
       '<i class="stFill" style="width:' + pos(mine) + '%"></i>' +
-      '<i class="stTick" style="left:' + pos(a.dan1) + '%"><b>1단</b></i>' +
-      '<i class="stTick" style="left:' + pos(a.dan2) + '%"><b>2단</b></i>' +
-      (a.dan3 ? '<i class="stTick" style="left:' + pos(a.dan3) + '%"><b>3단</b></i>' : '') +
+      ['silver', 'gold', 'diamond'].map(function (k) { return '<i class="stTick" style="left:' + pos(a[k]) + '%"><b>' + TIER_LBL[k] + '</b></i>'; }).join('') +
       '<i class="stYou" style="left:' + pos(mine) + '%"></i>' +
     '</div></div>';
 }
