@@ -38,7 +38,7 @@ var state = {
   chatDraft: '',         // 작성 중 초안 (재렌더에도 보존)
   bubbles: {},           // seat → {text, until} 말풍선
   roomList: [],          // 홈 화면 열린 방 목록
-  botLevel: 'super5',    // 봇 단수 (super=1단 | super2=2단 | super3=3단 | super4=4단 | super5=5단) — 기본 최고단
+  botLevel: 'super6',    // 봇 단수 (super=1단 | super2=2단 | super3=3단 | super4=4단 | super5=5단 | super6=6단) — 기본 최고단
   conn: { s: '', mode: '' }
 };
 var tichuArmTimer = null;
@@ -376,23 +376,23 @@ var superHyCaches = {};    // 단별 신경망 캐시 — 1·2단은 v6, 3단은
 var declNetCache = null;   // 선언 신경망(~130KB)
 var exch3Cache = null;     // 3단 학습 교환 가중치(수 KB)
 var exch4Cache = null;     // 4단 학습 교환 가중치(MLP, 수 KB)
-var play5Cache = null;     // 5단 플레이아웃 망(~220KB)
+var playCaches = {};       // 5·6단 플레이아웃 망(단별 파일, 각 ~220KB)
 var ex3Tried = false, ex4Tried = false;  // 교환 가중치 fetch 시도 여부 — 실패해도 재다운로드 반복 금지
 function startSolo(resume) {
   destroySession();
   if (!resume) OfflineSession.clearSave();
-  if (['super', 'super2', 'super3', 'super4', 'super5'].indexOf(state.botLevel) >= 0) {
+  if (['super', 'super2', 'super3', 'super4', 'super5', 'super6'].indexOf(state.botLevel) >= 0) {
     var danKey = state.botLevel;
-    var danNum = { super: '1단', super2: '2단', super3: '3단', super4: '4단', super5: '5단' }[danKey];
+    var danNum = { super: '1단', super2: '2단', super3: '3단', super4: '4단', super5: '5단', super6: '6단' }[danKey];
     // 3·4단은 같은 정책 가중치 — 차이는 탐색 상한(offline.js DAN_REPCAP)과 교환기다
-    var wFile = ['super3', 'super4', 'super5'].indexOf(danKey) >= 0 ? 'shared/weights-super3.json' : 'shared/weights-super.json';
+    var wFile = ['super3', 'super4', 'super5', 'super6'].indexOf(danKey) >= 0 ? 'shared/weights-super3.json' : 'shared/weights-super.json';
     // 4단도 3단 선형을 함께 받는다 — MLP 로드 실패 시 폴백이 "직전에 3단을 했는지"에
     // 좌우되면 안 된다(비결정적 강도). ex4Tried는 실패 시 8MB 정책망 재다운로드 반복을 막는다.
-    var needEx3 = ['super3', 'super4', 'super5'].indexOf(danKey) >= 0;
-    var needEx4 = danKey === 'super4' || danKey === 'super5';
-    var needPl5 = danKey === 'super5';   // 실패를 캐시하지 않는다 — 다음 시작 때 다시 받아 5단으로 복귀
-    if (superHyCaches[wFile] && (!needEx3 || exch3Cache || ex3Tried) && (!needEx4 || exch4Cache || ex4Tried) && (!needPl5 || play5Cache)) {
-      state.session = OfflineSession.create(handlers, resume, danKey, superHyCaches[wFile], declNetCache, exch3Cache, exch4Cache, play5Cache);
+    var needEx3 = ['super3', 'super4', 'super5', 'super6'].indexOf(danKey) >= 0;
+    var needEx4 = ['super4', 'super5', 'super6'].indexOf(danKey) >= 0;
+    var pFile = { super5: 'shared/weights-playout5.json', super6: 'shared/weights-playout6.json' }[danKey];   // 실패를 캐시하지 않는다 — 다음 시작 때 다시 받아 제 단으로 복귀
+    if (superHyCaches[wFile] && (!needEx3 || exch3Cache || ex3Tried) && (!needEx4 || exch4Cache || ex4Tried) && (!pFile || playCaches[pFile])) {
+      state.session = OfflineSession.create(handlers, resume, danKey, superHyCaches[wFile], declNetCache, exch3Cache, exch4Cache, playCaches[pFile]);
       state.conn = { s: '', mode: 'offline' };
       return;
     }
@@ -405,7 +405,7 @@ function startSolo(resume) {
               : Promise.resolve(null),
       needEx4 ? fetch('shared/weights-exchange4.json' + V).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
               : Promise.resolve(null),
-      needPl5 ? fetch('shared/weights-playout5.json' + V).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+      pFile ? fetch(pFile + V).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
               : Promise.resolve(null)
     ])
       .then(function (ws) {
@@ -413,11 +413,11 @@ function startSolo(resume) {
         if (ws[1]) declNetCache = TichuDeclare.create(ws[1]);
         if (needEx3) { ex3Tried = true; if (ws[2]) exch3Cache = TichuExchangeInfer.create(ws[2]); }
         if (needEx4) { ex4Tried = true; if (ws[3]) exch4Cache = TichuExchangeInfer.create(ws[3]); }
-        if (needPl5) {
-          if (ws[4]) play5Cache = TichuPlayoutNet.create(ws[4]);
-          else toast('5단 전용 신경망을 받지 못해 4단으로 시작합니다', { ms: 6000, warn: true });
+        if (pFile) {
+          if (ws[4]) playCaches[pFile] = TichuPlayoutNet.create(ws[4]);
+          else toast(danNum + ' 전용 신경망을 받지 못해 4단으로 시작합니다', { ms: 6000, warn: true });
         }
-        state.session = OfflineSession.create(handlers, resume, danKey, superHyCaches[wFile], declNetCache, exch3Cache, exch4Cache, play5Cache);
+        state.session = OfflineSession.create(handlers, resume, danKey, superHyCaches[wFile], declNetCache, exch3Cache, exch4Cache, playCaches[pFile]);
         state.conn = { s: '', mode: 'offline' };
       })
       .catch(function () {
@@ -795,9 +795,9 @@ function botLevelPicker(full) {
   // 혼자 연습엔 악마(상대 패 열람, 등급 밖 치트) 포함. 온라인은 공정성 위해 단만.
   // (내부 봇키 super=1단, super2=2단. 쉬움/보통/고수 엔진은 코드에 남아있으나 피커에서 제외)
   // 악마(상대 패 열람 치트)는 사용자 결정으로 제거 — 엔진 코드는 측정 진단용으로만 잔존
-  var opts = [['super', STR.botDan1], ['super2', STR.botDan2], ['super3', STR.botDan3], ['super4', STR.botDan4], ['super5', STR.botDan5]];
-  var lv = (['super2', 'super3', 'super4', 'super5'].indexOf(state.botLevel) >= 0) ? state.botLevel : 'super';
-  var hint = (lv === 'super5') ? STR.botHintDan5 : (lv === 'super4') ? STR.botHintDan4 : (lv === 'super3') ? STR.botHintDan3 : (lv === 'super2') ? STR.botHintDan2 : STR.botHintDan1;
+  var opts = [['super', STR.botDan1], ['super2', STR.botDan2], ['super3', STR.botDan3], ['super4', STR.botDan4], ['super5', STR.botDan5], ['super6', STR.botDan6]];
+  var lv = (['super2', 'super3', 'super4', 'super5', 'super6'].indexOf(state.botLevel) >= 0) ? state.botLevel : 'super';
+  var hint = (lv === 'super6') ? STR.botHintDan6 : (lv === 'super5') ? STR.botHintDan5 : (lv === 'super4') ? STR.botHintDan4 : (lv === 'super3') ? STR.botHintDan3 : (lv === 'super2') ? STR.botHintDan2 : STR.botHintDan1;
   return '<div class="targetRow botRow"><span class="targetLbl">' + STR.botLevelLbl + '</span>' +
     opts.map(function (o) {
       return '<button class="btn small ' + (lv === o[0] ? 'gold' : 'ghost') +
@@ -1547,14 +1547,14 @@ function onClick(e) {
     case 'kick': send({ type: 'kick_player', seat: seat }); break;
     case 'start': {
       // 온라인은 단(段)만 공정 — 악마/구등급 선택값은 1단으로. 2단(super2)까지 허용.
-      var onlineLv = ['super2', 'super3', 'super4', 'super5'].indexOf(state.botLevel) >= 0 ? state.botLevel : 'super';
+      var onlineLv = ['super2', 'super3', 'super4', 'super5', 'super6'].indexOf(state.botLevel) >= 0 ? state.botLevel : 'super';
       send({ type: 'start_game', targetScore: state.lobbyTarget, botLevel: onlineLv });
       break;
     }
     case 'target': state.lobbyTarget = +el.getAttribute('data-n'); render(); break;
     case 'botlevel': {
       var lv = el.getAttribute('data-l');
-      state.botLevel = ['super', 'super2', 'super3', 'super4', 'super5'].indexOf(lv) >= 0 ? lv : 'super'; // 1단(super) 기본
+      state.botLevel = ['super', 'super2', 'super3', 'super4', 'super5', 'super6'].indexOf(lv) >= 0 ? lv : 'super'; // 1단(super) 기본
       try { localStorage.setItem('tichu.botlevel', state.botLevel); } catch (e3) {}
       render();
       break;
@@ -1745,7 +1745,7 @@ function init() {
   try { state.office = localStorage.getItem('tichu.office') === '1'; } catch (e) {}
   try { var xs = localStorage.getItem('tichu.xlstyle'); state.xlStyle = (xs === '1' || xs === '2' || xs === '3') ? xs : ''; } catch (e) {}
   try { var gh = parseInt(localStorage.getItem('tichu.ghost') || '0', 10); state.ghost = (gh === 1 || gh === 2) ? gh : 0; } catch (e) {}
-  try { var bl = localStorage.getItem('tichu.botlevel'); state.botLevel = ['easy', 'normal', 'hard', 'super', 'super2', 'super3', 'super4', 'super5'].indexOf(bl) >= 0 ? bl : 'super5'; } catch (e) {}
+  try { var bl = localStorage.getItem('tichu.botlevel'); state.botLevel = ['easy', 'normal', 'hard', 'super', 'super2', 'super3', 'super4', 'super5', 'super6'].indexOf(bl) >= 0 ? bl : 'super6'; } catch (e) {}
   state.urlRoom = (new URLSearchParams(location.search).get('room') || '').toUpperCase().slice(0, 4);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js?v=' + (window.__ASSET_V || '')).catch(function () {});

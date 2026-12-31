@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+/* 6단 연결 검사 — 서버(rooms.js)와 혼자 연습(offline.js)이 승단전에서 잰 6단을 그대로 두는가.
+ *
+ * 왜: 새 단을 넣을 때 한 곳을 빠뜨리면 에러 없이 하위 단으로 두어 왔다. 6단은 5단과 네 가지가 다르다 —
+ * 새 플레이아웃 망, 첫 추천도 그 망, 공통 상상 패(crn), 탐색 상수 c=2. 여기에 개 약속 가드가 붙는다.
+ * 실행: node test/dan6-wiring.js */
+'use strict';
+var fs = require('fs'), path = require('path'), vm = require('vm'), Module = require('module'), assert = require('assert');
+var R = path.join(__dirname, '..'), os = require('os');
+process.env.TICHU_STATS_FILE = path.join(os.tmpdir(), 'tichu-dan6-stats.json');
+process.env.TICHU_GAMELOG_FILE = path.join(os.tmpdir(), 'tichu-dan6-gamelog.jsonl');
+var C = require(R + '/shared/tichu-core.js'), B = require(R + '/shared/bots.js'), HY = require(R + '/shared/hybrid-bot.js'), PN = require(R + '/shared/playout-net.js');
+var WF = R + '/shared/weights-playout6.json';
+
+// 1) 망 동결 — 승단전에서 측정한 그 파일인가 (바꾸려면 파일명도 바꾸고 다시 승단전)
+var sha = require('crypto').createHash('sha256').update(fs.readFileSync(WF)).digest('hex');
+assert.strictEqual(sha, '9ef5676082082ab5f56167e2a4cf2aa9b0f76355828716252190e8acd6fc6eba', '6단 망 파일이 승단전에서 측정한 것과 다르다');
+
+// 탐색을 가로채 옵션만 기록한다. 둔 수는 "가장 낮은 카드" — 개를 넘길 자리에서 가드가 고치는지 보려고
+var calls = [], realCreate = HY.create;
+function low(g, s) { return { type: 'play_cards', seat: s, cards: [g.hands[s].filter(function (c) { return !C.isSpecial(c); })[0]] }; }
+function spy(g, s, h, o) { calls.push(o); return low(g, s); }
+HY.create = function () { return { decidePuct: spy }; };
+/* 개를 든 봇 좌석(1~3)이 선인 국면. mate=파트너가 티츄를 불렀는가 */
+function lead(mate) {
+  for (var seed = 1; ; seed++) {
+    var g = new C.Game({ seed: seed, targetScore: 500 }), k, s, a;
+    for (k = 0; g.phase !== 'play' && k < 50; k++) { s = g.waitingOn()[0]; assert(g.apply(B.botDecide(g, s, 'normal')).ok); }
+    for (k = 0; k < 200 && g.phase === 'play'; k++) {
+      s = g.turnSeat;
+      if (s && !g.currentCombo && g.hands[s].indexOf('DG') >= 0 && g.hands[s].length > 3 && !g.finished.length && !g.wish) {
+        g.tichu = [0, 0, 0, 0]; if (mate) g.tichu[(s + 2) % 4] = 100;
+        g.playedFirst = [true, true, true, true];     // 선언 분기로 새지 않게
+        return g;
+      }
+      a = B.botDecide(g, s, 'normal'); if (a.cards && a.cards[0] === 'DG') break; assert(g.apply(a).ok);
+    }
+  }
+}
+function wentDog(g) { return !!(g.lastAction && g.lastAction.kind === 'dog'); }
+function opts(o) { var r = {}; Object.keys(o).sort().forEach(function (k) { if (k !== 'fastPol' && k !== 'priorPol') r[k] = o[k]; }); return JSON.stringify(r); }
+
+// 2) 서버
+var f = R + '/server/rooms.js', m = new Module(f, null); m.filename = f; m.paths = Module._nodeModulePaths(path.dirname(f));
+m._compile(fs.readFileSync(f, 'utf8') + '\nmodule.exports.__botAct = botAct;', f);
+function server(lv, mate) {
+  var g = lead(mate), room = { code: 'T', botLevel: lv, game: g, playHist: [], version: 0, gver: 0, spectators: [],
+    seats: [0, 1, 2, 3].map(function () { return { isBot: true, name: 'b' }; }) };
+  calls = []; m.exports.__botAct(room, g.turnSeat); clearTimeout(room.botTimer);
+  assert.strictEqual(calls.length, 1, lv + ': 서버가 탐색을 부르지 않았다');
+  return { o: calls[0], dog: wentDog(g) };
+}
+function isSix(o, who) {
+  assert(o.fastPol && typeof o.fastPol.pick === 'function', who + ': 플레이아웃 망이 없다');
+  assert(o.priorPol && o.priorPol.pol === o.fastPol && o.priorPol.w === 1, who + ': 첫 추천을 새 망에 맡기지 않는다');
+  assert.strictEqual(o.crn, true, who + ': 공통 상상 패가 꺼져 있다');
+  assert.strictEqual(o.c, 2, who + ': 탐색 상수가 2가 아니다');
+}
+var s5 = server('super5'), s6 = server('super6');
+isSix(s6.o, '서버 6단');
+assert(!s5.o.crn && !s5.o.priorPol && s5.o.c === 1, '서버 5단에 6단 설정이 섞였다(5단은 동결)');
+assert.notStrictEqual(s5.o.fastPol, s6.o.fastPol, '5단과 6단이 같은 망을 쓴다');
+['budgetMs', 'repCap'].forEach(function (k) { assert.strictEqual(s6.o[k], s5.o[k], '6단의 ' + k + '가 5단과 다르다'); });
+assert.strictEqual(JSON.stringify(s6.o.tm), JSON.stringify(s5.o.tm), '6단의 시간 규칙이 5단과 다르다');
+assert(server('super6', true).dog, '서버 6단이 티츄한 파트너에게 개를 넘기지 않았다');
+assert(!s6.dog, '서버 6단이 선언이 없는데 개를 억지로 냈다');
+assert(!server('super5', true).dog, '서버 5단에 개 약속이 섞였다(5단은 동결)');
+
+// 3) 혼자 연습
+function offline(lv, net, mate, done) {
+  var g = lead(mate), log = [], box = { TichuCore: C, TichuBots: B, TichuEndgame: null, console: console, setTimeout: function (fn) { setImmediate(fn); return 1; }, clearTimeout: function () {},
+    localStorage: { getItem: function () { return JSON.stringify(g.toJSON()); }, setItem: function (k, v) { log.push(JSON.parse(v)); }, removeItem: function () {} } };
+  vm.createContext(box); vm.runInContext(fs.readFileSync(R + '/client/offline.js', 'utf8') + '\nthis.S = OfflineSession;', box);
+  var got = null, ses = box.S.create({ onState: function () {} }, true, lv, { decidePuct: function (a, b, c, o) { got = got || o; return low(a, b); } }, null, null, null, net);
+  var n = 0; (function wait() { if ((got && log.length) || ++n > 400) { ses.destroy(); return done({ o: got, dog: !!(log[0] && log[0].lastAction && log[0].lastAction.kind === 'dog') }); } setImmediate(wait); })();
+}
+var net = PN.create(JSON.parse(fs.readFileSync(WF, 'utf8')));
+offline('super6', net, false, function (o6) { offline('super6', net, true, function (od) { offline('super6', null, false, function (ox) { offline('super5', net, true, function (o5) {
+  isSix(o6.o, '혼자 연습 6단');
+  assert.strictEqual(o6.o.fastPol, net, '혼자 연습 6단이 받은 망을 쓰지 않는다');
+  assert.strictEqual(opts(o6.o), opts(s6.o), '서버와 혼자 연습의 6단 설정이 다르다');
+  assert(od.dog && !o6.dog, '혼자 연습 6단의 개 약속이 서버와 다르다');
+  assert(ox.o && !ox.o.fastPol && !ox.o.crn && !ox.o.priorPol && ox.o.c === 1, '망이 없을 때 4단으로 내려가지 않는다');
+  assert(!o5.dog && !o5.o.crn && !o5.o.priorPol && o5.o.c === 1, '혼자 연습 5단에 6단 설정이 섞였다');
+
+  // 4) 실제 탐색에서 네 재료가 모두 끝까지 도는가 — 횟수를 고정하고 망 호출만 센다
+  var roll = 0, prior = 0, g = lead(false), six = Object.assign({}, s6.o, { budgetMs: 1e9, repCap: 60, tm: null,
+    fastPol: { pick: function (a, b, c) { roll++; return net.pick(a, b, c); } },
+    priorPol: { w: 1, pol: { pick: function (a, b, c, so) { prior++; assert(so && so.length === c.length, '첫 추천이 점수를 받지 않는다'); return net.pick(a, b, c, so); } } } });
+  var act = realCreate(R + '/shared/weights-super3.json').decidePuct(g, g.turnSeat, [], six);
+  assert(roll > 0 && prior === 1, '탐색이 새 망을 쓰지 않는다: 플레이아웃 ' + roll + ', 첫 추천 ' + prior);
+  assert(g.apply(act).ok, '6단이 둔 수를 엔진이 거부했다');
+
+  // 5) 화면·전적 — 설치 캐시, 선택지, 이름표, 서버 허용 목록, 레이팅
+  var rd = function (p) { return fs.readFileSync(R + '/' + p, 'utf8'); };
+  assert(/weights-playout6\.json/.test(rd('client/sw.js')) && /weights-playout6\.json/.test(rd('client/app.js')), 'sw.js/app.js에 6단 망이 빠졌다');
+  assert(/\['super6', STR\.botDan6\]/.test(rd('client/app.js')) && /super6: '6단'/.test(rd('client/replay.js')), '선택지/기보 이름표에 6단이 없다');
+  assert(/botDan6:/.test(rd('client/strings.js')) && /botHintDan6:/.test(rd('client/strings.js')), '6단 글귀가 없다');
+  ['server/rooms.js', 'client/app.js', 'client/offline.js'].forEach(function (p) {
+    (rd(p).match(/\[[^\[\]]*'super5'[^\[\]]*\]/g) || []).forEach(function (l) { if (!/STR\./.test(l)) assert(/'super6'/.test(l), p + ' 목록에 6단이 빠졌다: ' + l); });
+  });
+  assert(/super6: \d+/.test(rd('server/stats.js')), '레이팅 기준에 6단이 없다');
+  console.log('6단 연결 정상: 서버·혼자 연습 설정 일치, 개 약속, 새 망(플레이아웃 ' + roll + '번·첫 추천 ' + prior + '번)');
+  process.exit(0);
+}); }); }); });

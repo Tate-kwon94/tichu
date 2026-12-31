@@ -101,7 +101,8 @@ function create(raw) {
   var base = new Float32Array(H), acc = new Float32Array(H), h = new Float32Array(H), alive = new Uint8Array(56), mark = new Uint8Array(56);
   var si = new Uint16Array(160), ai = new Uint16Array(64), since = 0, i;
   base.set(b);
-  function pick(g, seat, cands) {
+  /* scoresOut을 주면 후보별 점수도 채운다 — 6단은 이 점수로 첫 추천(prior)을 만든다 */
+  function pick(g, seat, cands, scoresOut) {
     var i, j, k, o, K = cands.length; if (K === 1) return 0;
     mark.fill(0); aliveInto(g, mark);
     if (++since > 4096) { base.set(b); alive.fill(0); since = 0; }                    // float 누적 오차 청소
@@ -122,6 +123,7 @@ function create(raw) {
         for (j = 0; j < H; j++) if (h[j] < 0) h[j] = 0;
         for (i = 0, o = 0; i < H2; i++) { var t = mb[i]; for (j = 0; j < H; j++) t += M[o++] * h[j]; if (t > 0) s += w[i] * t; }
       }
+      if (scoresOut) scoresOut[k] = s;
       if (s > bv) { bv = s; best = k; }
     }
     return best;

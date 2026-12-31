@@ -441,6 +441,17 @@ function create(netOrPath) {
         for (ti = 0; ti < probs.length; ti++) probs[ti] /= tS;
       }
       var K = cands.length;
+      /* 6단: 어떤 수부터 볼지를 새로 가르친 작은 망에 맡긴다. priorPol = { pol, w } — w=1이면 작은 망만, 0.5면 반반(로그 확률로 섞음) */
+      var pp = opts && opts.priorPol;
+      if (pp) {
+        var ls = new Float64Array(K), lm = -Infinity, lz = 0, li;
+        pp.pol.pick(game, seat, cands, ls);
+        for (li = 0; li < K; li++) lz = Math.max(li ? lz : -Infinity, ls[li]);
+        var sz = 0; for (li = 0; li < K; li++) sz += Math.exp(ls[li] - lz);
+        for (li = 0; li < K; li++) { ls[li] = pp.w * (ls[li] - lz - Math.log(sz)) + (1 - pp.w) * Math.log(Math.max(probs[li], 1e-9)); if (ls[li] > lm) lm = ls[li]; }
+        for (li = 0, sz = 0; li < K; li++) { probs[li] = Math.exp(ls[li] - lm); sz += probs[li]; }
+        for (li = 0; li < K; li++) probs[li] /= sz;
+      }
       // ② 보유 가치: 후보별 기회비용을 미리 계산(결정론적, 상수 오프셋)
       var holdV = null;
       if (opts && opts.holdValue) {
@@ -466,6 +477,7 @@ function create(netOrPath) {
       var winW = (opts && opts.winCtx) || 0;
       var fastPol = (opts && opts.fastPol) || null;  // 5단 후보: 롤아웃 정책 증류본    // 5단 후보: 게임 승리 목적함수(점수 맥락 반영)
       var Q = new Float64Array(K), N = new Int32Array(K), totalN = 0;
+      var worlds = (opts && opts.crn) ? [] : null;
       var deadline = Date.now() + budget, rep = 0;
       // 반복 상한: 플레이아웃(≈650µs)은 950ms에 1,500회라 2000이 안 걸리지만,
       // 오라클(≈100µs)은 2000에서 예산 대부분을 남기고 멈춘다. 오라클일 때만 상한을 푼다(1단 경로 불변).
@@ -515,8 +527,10 @@ function create(netOrPath) {
         // 3단 헤드룸 측정용: 투시 봇 vs 결정화 봇의 격차 = 불완전정보 처리의 상한.
         // 선언 편향(5단 후보) — determinize가 티츄 선언 신호를 쓰게 한다. 0이면 종전과 동일.
         if (opts && opts.declBias) globalThis.__TICHU_DECLBIAS = opts.declBias;
-        var det = (opts && opts.perfect) ? game.clone()
-          : B.determinize(game, seat, constraints); // ③ 제약 반영 결정화
+        // 공통 상상 패(6단, opts.crn): 모든 후보의 n번째 시도가 같은 n번째 세계를 쓴다 → 후보 간 점수차에서 패 운이 상쇄된다.
+        var wi = N[best], det = (opts && opts.perfect) ? game.clone()
+          : (worlds && worlds[wi]) || B.determinize(game, seat, constraints); // ③ 제약 반영 결정화
+        if (worlds && wi < 3000 && !worlds[wi]) worlds[wi] = det;             // 3000세계 이후는 새로 뽑는다(메모리)
         if (opts && opts.declBias) globalThis.__TICHU_DECLBIAS = 0;
         var sim = det.clone ? det.clone() : B.cloneGame(det);
         var h2 = hist.slice();

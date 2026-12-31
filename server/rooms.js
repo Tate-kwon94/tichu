@@ -59,21 +59,21 @@ function getExch4() {
   }
   return exch4;
 }
-// 5단 플레이아웃 망 — 가상 대국을 두는 정책을 보통봇에서 소형 신경망(3단 정책망 증류)으로 바꾼다.
-var play5 = null, play5Failed = false;
-function getPlay5() {
-  if (play5 || play5Failed) return play5;
-  // 로드 실패는 여기서 삼킨다(getExch4와 같은 이유 — 예외가 나가면 방이 영구 정지). null이면 4단과 같은 탐색이 된다.
+// 5·6단 플레이아웃 망 — 가상 대국을 두는 정책을 보통봇에서 소형 신경망으로 바꾼다(5단=3단 정책망 증류, 6단=탐색이 가르친 3세대).
+var playNets = {};                             // 단 → 망 | null(로드 실패 — 매번 다시 시도하지 않는다)
+function getPlayNet(dan) {
+  if (dan in playNets) return playNets[dan];
+  playNets[dan] = null;
+  // 로드 실패는 여기서 삼킨다(getExch4와 같은 이유 — 예외가 나가면 방이 영구 정지). null이면 아래 단으로 둔다(6→5→4).
   try {
     var PN = require(path.join(__dirname, '..', 'shared', 'playout-net.js'));
-    play5 = PN.create(JSON.parse(require('fs').readFileSync(
-      path.join(__dirname, '..', 'shared', 'weights-playout5.json'), 'utf8')));
-    console.log('[tichu] 5단 플레이아웃 망 로드 완료');
+    playNets[dan] = PN.create(JSON.parse(require('fs').readFileSync(
+      path.join(__dirname, '..', 'shared', 'weights-playout' + dan + '.json'), 'utf8')));
+    console.log('[tichu] ' + dan + '단 플레이아웃 망 로드 완료');
   } catch (e) {
-    play5Failed = true;
-    console.error('[tichu] 5단 플레이아웃 망 로드 실패 — 4단 탐색으로 동작:', e.message);
+    console.error('[tichu] ' + dan + '단 플레이아웃 망 로드 실패 — ' + (dan - 1) + '단으로 동작:', e.message);
   }
-  return play5;
+  return playNets[dan];
 }
 // 선언(티츄/라지) 신경망 — 66만 라운드 학습, EV 보정 임계
 var declNet = null;
@@ -326,8 +326,11 @@ function botAct(room, seat) {
   // 이득은 원투 완주 보너스에서 나온다(카드 점수 기여 −0.20). 1단(super) 경로는 한 줄도 건드리지 않음.
   /* 5단 = 4단 경로 그대로 + 가상 대국(플레이아웃)만 소형망. 그래서 isDan4에 5단을 포함시킨다.
    * 승단전 1,200쌍(3800ms) +24.03±2.32, 저예산(380ms) 1,200쌍 +14.94±2.28 — 기준 +4.17. */
-  var isDan5 = room.botLevel === 'super5';
-  var isDan4 = room.botLevel === 'super4' || isDan5;
+  /* 6단 = 5단 + 새로 가르친 망(플레이아웃과 첫 추천 둘 다) + 공통 상상 패 + 탐색 상수 2 + 개 약속.
+   * 승단전(3.8초, 5단 상대): 봇끼리 1,200쌍 +18.39±2.17, 사람 대역 옆 2,880쌍 +11.80±1.30 — docs 6단 기록. */
+  var play6 = room.botLevel === 'super6' ? getPlayNet(6) : null;       // 망이 없으면 5단으로 둔다
+  var isDan5 = room.botLevel === 'super5' || (room.botLevel === 'super6' && !play6);
+  var isDan4 = room.botLevel === 'super4' || isDan5 || !!play6;
   var isSuper = room.botLevel === 'super' || room.botLevel === 'super2' ||
                 room.botLevel === 'super3' || isDan4;
   var isDan3 = room.botLevel === 'super3';
@@ -373,8 +376,9 @@ function botAct(room, seat) {
           give: getExch3().give(g, seat) || B.botExchange(g, seat, { keepSpecials: true }) };
   } else if ((isDan3 || isDan4) && g.phase === 'play' && g.turnSeat === seat && g.finished.indexOf(seat) < 0) {
     // 3·4단 플레이: 같은 swa 가중치 PUCT. 차이는 탐색 상한뿐 — 4단만 예산을 다 쓴다.
-    a = getSuper3Bot().decidePuct(g, seat, room.playHist || [],
-      { budgetMs: DAN_BUDGET, c: 1.0, repCap: DAN_REPCAP, tm: DAN_TM, fastPol: isDan5 ? getPlay5() : null });
+    a = getSuper3Bot().decidePuct(g, seat, room.playHist || [], play6
+      ? { budgetMs: DAN_BUDGET, c: 2.0, repCap: DAN_REPCAP, tm: DAN_TM, fastPol: play6, priorPol: { pol: play6, w: 1 }, crn: true }
+      : { budgetMs: DAN_BUDGET, c: 1.0, repCap: DAN_REPCAP, tm: DAN_TM, fastPol: isDan5 ? getPlayNet(5) : null });
     /* 파트너 티츄 가드 — 사용자 보고("우리 팀이 티츄했을 때 봇이 참아야").
      * 원인은 결정화가 "선언=강한 패"를 모르는 것이다(실측: 기본 결정화에서 선언 좌석
      * 완주율 24%). 그래서 탐색 세계에선 파트너 티츄가 대부분 죽고 "어차피 죽을 티츄,
@@ -385,6 +389,7 @@ function botAct(room, seat) {
     // 용·봉황 낭비 절제 (사용자 보고: "A가 나오면 용/봉황을 거의 대부분 낸다")
     a = B.guardDragonSingle(g, seat, a);
     a = B.guardPhoenixSingle(g, seat, a);
+    if (play6) a = B.guardPartnerDog(g, seat, a);   // 6단 약속: 티츄한 파트너에게 개를 넘긴다
   } else if (isSuper && g.phase === 'play' && g.turnSeat === seat && g.finished.indexOf(seat) < 0) {
     a = getSuperBot().decidePuct(g, seat, room.playHist || [], { budgetMs: 950, c: 1.0, repCap: DAN_REPCAP });
     // 파트너 티츄 가드는 2단에 미적용 — 2단은 검증된 상태 그대로 동결(3·4단에만 적용)
@@ -851,7 +856,7 @@ function handle(player, a) {
       // 실사용(점심 소모임)에선 동시 봇게임이 드물어 허용; 트래픽이 늘면 워커 분리가 답.
       // 1단 = v6 신경망(폭2배) + PUCT(c=1.0) 하이브리드. v3-챔피언+ 직접 58.8%로 이겨 승격(고수950 대비 ~60%)
       // 악마(상대 패 열람)는 사람에게 불공정 → 제외
-      room.botLevel = ['easy', 'normal', 'hard', 'super', 'super2', 'super3', 'super4', 'super5'].indexOf(a.botLevel) >= 0 ? a.botLevel : 'normal';
+      room.botLevel = ['easy', 'normal', 'hard', 'super', 'super2', 'super3', 'super4', 'super5', 'super6'].indexOf(a.botLevel) >= 0 ? a.botLevel : 'normal';
       room.playHist = [];
       room.game = new C.Game({ targetScore: ts });
       room.gver++;
