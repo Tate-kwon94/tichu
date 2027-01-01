@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 7단 재료 측정 2차, 한 조각 (GitHub Actions). 사용: bash ml/run-dan7.sh <marg|margs|biass|g6s> <조각 번호> [초]
+# 7단 재료 측정 2차, 한 조각 (GitHub Actions). 사용: bash ml/run-dan7.sh <marg|margs|biass|g6s|all3b|all3s> <조각 번호> [초]
 # 1차(시드 1.81~1.84억, 커밋 fb04019): 생각 시간 10배 +7.7, 부른 사람 상상 +4.9, 선언 1,024판 여유 0/15/30 = -2.0/+2.2/+4.9
 set -u; K=$1; I=$2; L=${3:-}; P=$(nproc); [ "$P" -gt 4 ] && P=4; mkdir -p out; T=ml/standin/super3_A.json
 G=dog,crn,net=ml/nets6/g5_2k.json,c=2,prior=1,fxn=ml/nets6/x12.json,ft,both
@@ -13,5 +13,8 @@ for p in $(seq 0 $((P-1))); do j=$(( I * 4 + p )); s=$(( I * 10000 + p * 1000 ))
            m 2v2 380 $((187000000 + I * 40000)) 39999 ${L:-1800} $d/$j.jsonl $G,raw,ftn=${a%:*},ftm=${a#*:} & ;;
     biass) mkdir -p out/biass; m 2v2 380 $((188000000 + s)) 75 ${L:-9000} out/biass/$j.jsonl $G,db=1 & ;;           # 부른 사람 상상, 사람 대역 옆
     g6s)   mkdir -p out/g6s; m bots 380 $((189000000 + s)) 50 ${L:-9000} out/g6s/$j.jsonl ${G/g5_2k/g6_1k},netH=ml/nets6/g5_2k.json & ;;  # 6세대 망, 탐색까지
+    # 3차: 세 재료를 합친 후보(6세대 망 + 부른 사람 상상 + 선언 1,024판·여유 30) 대 6단. 0.38초 = 실서버의 3.8초
+    all3b) mkdir -p out/all3b; m bots 380 $((190000000 + s)) 50 ${L:-9000} out/all3b/$j.jsonl ${G/g5_2k/g6_1k},netH=ml/nets6/g5_2k.json,db=1,ftn=1024,ftm=30 & ;;
+    all3s) mkdir -p out/all3s; m 2v2 380 $((191000000 + s)) 100 ${L:-9000} out/all3s/$j.jsonl ${G/g5_2k/g6_1k},netH=ml/nets6/g5_2k.json,db=1,ftn=1024,ftm=30 & ;;
   esac
 done; wait; true

@@ -1,10 +1,10 @@
 name: dan7
-# 7단 재료 측정 2차 — 측정 브랜치 푸시로만 돈다(배포와 무관). 작업 내용은 ml/run-dan7.sh
+# 7단 재료 측정 3차 — 측정 브랜치 푸시로만 돈다(배포와 무관). 작업 내용은 ml/run-dan7.sh
 on:
   push:
     branches: [dan7-measure]
 jobs:
-  marg:
+  all3s:
     runs-on: ubuntu-latest
     timeout-minutes: 345
     strategy:
@@ -13,22 +13,22 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
       - uses: actions/checkout@v4
-      - run: bash ml/run-dan7.sh marg ${{ matrix.shard }}
+      - run: bash ml/run-dan7.sh all3s ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'marg-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
-  marg-sum:
-    needs: marg
+        with: { name: 'all3s-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+  all3s-sum:
+    needs: all3s
     if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: out, pattern: 'marg-*', merge-multiple: true }
+        with: { path: out, pattern: 'all3s-*', merge-multiple: true }
       - run: for d in out/*/; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
-        with: { name: 'all-marg', path: out/ }
-  biass:
+        with: { name: 'all-all3s', path: out/ }
+  all3b:
     runs-on: ubuntu-latest
     timeout-minutes: 345
     strategy:
@@ -37,66 +37,18 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
       - uses: actions/checkout@v4
-      - run: bash ml/run-dan7.sh biass ${{ matrix.shard }}
+      - run: bash ml/run-dan7.sh all3b ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'biass-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
-  biass-sum:
-    needs: biass
+        with: { name: 'all3b-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+  all3b-sum:
+    needs: all3b
     if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: out, pattern: 'biass-*', merge-multiple: true }
+        with: { path: out, pattern: 'all3b-*', merge-multiple: true }
       - run: for d in out/*/; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
-        with: { name: 'all-biass', path: out/ }
-  g6s:
-    runs-on: ubuntu-latest
-    timeout-minutes: 345
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
-    steps:
-      - uses: actions/checkout@v4
-      - run: bash ml/run-dan7.sh g6s ${{ matrix.shard }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: 'g6s-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
-  g6s-sum:
-    needs: g6s
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { path: out, pattern: 'g6s-*', merge-multiple: true }
-      - run: for d in out/*/; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
-      - uses: actions/upload-artifact@v4
-        with: { name: 'all-g6s', path: out/ }
-  margs:
-    runs-on: ubuntu-latest
-    timeout-minutes: 345
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
-    steps:
-      - uses: actions/checkout@v4
-      - run: bash ml/run-dan7.sh margs ${{ matrix.shard }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: 'margs-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
-  margs-sum:
-    needs: margs
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { path: out, pattern: 'margs-*', merge-multiple: true }
-      - run: for d in out/*/; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
-      - uses: actions/upload-artifact@v4
-        with: { name: 'all-margs', path: out/ }
+        with: { name: 'all-all3b', path: out/ }
