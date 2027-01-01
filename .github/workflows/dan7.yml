@@ -1,54 +1,155 @@
 name: dan7
-# 7단 재료 측정 3차 — 측정 브랜치 푸시로만 돈다(배포와 무관). 작업 내용은 ml/run-dan7.sh
+# 7단 재료 측정 4차(선언 망) — 측정 브랜치 푸시로만 돈다(배포와 무관). 작업 내용은 ml/run-dan7.sh
 on:
   push:
     branches: [dan7-measure]
 jobs:
-  all3s:
+  lab1:
     runs-on: ubuntu-latest
-    timeout-minutes: 345
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
       - uses: actions/checkout@v4
-      - run: bash ml/run-dan7.sh all3s ${{ matrix.shard }}
+      - run: bash ml/run-dan7.sh lab1 ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'all3s-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
-  all3s-sum:
-    needs: all3s
-    if: always()
+        with: { name: 'lab1-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+  k1:
+    needs: lab1
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q numpy && pip install -q torch --index-url https://download.pytorch.org/whl/cpu
       - uses: actions/download-artifact@v4
-        with: { path: out, pattern: 'all3s-*', merge-multiple: true }
-      - run: for d in out/*/; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
+        with: { path: lab, pattern: 'lab1-*', merge-multiple: true }
+      - run: mkdir -p net && python ml/train_call.py lab --out net/k1.json --epochs 4 --threads 4
       - uses: actions/upload-artifact@v4
-        with: { name: 'all-all3s', path: out/ }
-  all3b:
+        with: { name: 'net-k1', path: net/ }
+  lab2:
+    needs: k1
     runs-on: ubuntu-latest
-    timeout-minutes: 345
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
       - uses: actions/checkout@v4
-      - run: bash ml/run-dan7.sh all3b ${{ matrix.shard }}
+      - uses: actions/download-artifact@v4
+        with: { name: 'net-k1', path: net }
+      - run: bash ml/run-dan7.sh lab2 ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'all3b-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
-  all3b-sum:
-    needs: all3b
+        with: { name: 'lab2-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+  k2:
+    needs: lab2
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q numpy && pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with: { path: lab, pattern: 'lab2-*', merge-multiple: true }
+      - run: mkdir -p net && python ml/train_call.py lab --out net/k2.json --epochs 4 --threads 4
+      - uses: actions/upload-artifact@v4
+        with: { name: 'net-k2', path: net/ }
+  lab3:
+    needs: k2
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: 'net-k2', path: net }
+      - run: bash ml/run-dan7.sh lab3 ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'lab3-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+  k3:
+    needs: lab3
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q numpy && pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with: { path: lab, pattern: 'lab3-*', merge-multiple: true }
+      - run: mkdir -p net && python ml/train_call.py lab --out net/k3.json --epochs 4 --threads 4
+      - uses: actions/upload-artifact@v4
+        with: { name: 'net-k3', path: net/ }
+  calls:
+    needs: [k1, k2, k3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: 'net-k1', path: net }
+      - uses: actions/download-artifact@v4
+        with: { name: 'net-k2', path: net }
+      - uses: actions/download-artifact@v4
+        with: { name: 'net-k3', path: net }
+      - run: bash ml/run-dan7.sh calls ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'calls-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+  calls-sum:
+    needs: calls
     if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: out, pattern: 'all3b-*', merge-multiple: true }
+        with: { path: out, pattern: 'calls-*', merge-multiple: true }
       - run: for d in out/*/; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
-        with: { name: 'all-all3b', path: out/ }
+        with: { name: 'all-calls', path: out/ }
+  callb:
+    needs: [k1, k2, k3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: 'net-k1', path: net }
+      - uses: actions/download-artifact@v4
+        with: { name: 'net-k2', path: net }
+      - uses: actions/download-artifact@v4
+        with: { name: 'net-k3', path: net }
+      - run: bash ml/run-dan7.sh callb ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'callb-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+  callb-sum:
+    needs: callb
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: out, pattern: 'callb-*', merge-multiple: true }
+      - run: for d in out/*/; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with: { name: 'all-callb', path: out/ }

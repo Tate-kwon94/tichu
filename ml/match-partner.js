@@ -6,7 +6,8 @@
  * 봇은 양쪽 모두 배포된 5단 경로 그대로. 후보만 상상 속 사람 자리를 <상상 대역>으로 둔다.
  * 사용: node ml/match-partner.js <2v2|3v1|bots> <실제 대역.json> <상상 대역.json|none> <예산ms> <시드시작> <쌍수> <최대초> <out.jsonl> [dog,crn,net=<망.json>,c=<탐색 상수>,cH=<상대 탐색 상수>,prior=<작은 망 추천 비중>,priorH=<상대 추천 비중>,netH=<상대 망.json>,same,fx,ft]
  *       (none = 대조군: 양쪽 모두 5단, dog = 후보에 파트너 개 약속, crn = 후보 탐색이 공통 상상 패 사용, fx/ft = 후보만 교환/스몰 선언을 상상해서 정함, fxn=<망.json> = 후보만 교환 망,
- *        7단 재료: both = 양쪽 모두 6단(아래 것만 후보가 다름), msH=<상대 예산ms>, db=<티츄 부른 사람은 패가 좋다고 상상하는 세기 0~1>, pin=<남의 패를 이 확률로 훔쳐본다 — 상한 측정용>, ftn/ftm = 후보 선언의 상상 판 수/여유, raw = 카드는 탐색 없이 작은 망으로)
+ *        7단 재료: both = 양쪽 모두 6단(아래 것만 후보가 다름), msH=<상대 예산ms>, db=<티츄 부른 사람은 패가 좋다고 상상하는 세기 0~1>, pin=<남의 패를 이 확률로 훔쳐본다 — 상한 측정용>, ftn/ftm = 후보 선언의 상상 판 수/여유, raw = 카드는 탐색 없이 작은 망으로,
+ *        ctn=<망.json>/ctm=<여유> = 후보의 스몰 선언을 선언 망(shared/call-net.js)이 정함)
  * 집계: node ml/match-partner.js agg <dir> */
 'use strict';
 var path = require('path'), fs = require('fs'), R = path.join(__dirname, '..'), A = process.argv.slice(2);
@@ -32,6 +33,7 @@ var same = OPT.indexOf('same') >= 0, cc = OPT.filter(function (o) { return o.sli
 var five = small(null), fiveN = nw ? P.create(J(path.resolve(R, nw.slice(4)))) : five, nh = OPT.filter(function (o) { return o.slice(0, 5) === 'netH='; })[0], fiveH = nh ? P.create(J(path.resolve(R, nh.slice(5)))) : same ? fiveN : five, human = img ? five.withCal(img.cal) : fiveN, table = tab.base === 'h64' ? small(tab) : null, F = table ? null : require('./fast-net.js').load(sh('weights-super3.json'));
 var xn = OPT.filter(function (o) { return o.slice(0, 4) === 'fxn='; })[0], XN = xn ? require(R + '/shared/exchange-net.js').create(J(path.resolve(R, xn.slice(4)))) : null;
 var FX = OPT.indexOf('fx') >= 0, FT = OPT.indexOf('ft') >= 0, fore = FX || FT ? require(R + '/shared/foresee.js').create({ pol: P.create(J(path.resolve(R, nw.slice(4)))), decl: decl, give: function (g, s) { return ex4.give(g, s) || ex3.give(g, s) || B.botExchange(g, s, { keepSpecials: true }); } }) : null;
+var cn = OPT.filter(function (o) { return o.slice(0, 4) === 'ctn='; })[0], CT = cn ? require(R + '/shared/call-net.js').create(J(path.resolve(R, cn.slice(4)))) : null, ctm = num('ctm', 0), HUM = [0, 0, 0, 0];
 var T = { msN: 0, simN: 0, cN: 0, dogN: 0, nodogN: 0, msH: 0, simH: 0, cH: 0, dogH: 0, nodogH: 0, fxC: 0, fxMs: 0, ftC: 0, ftMs: 0, ftY: 0, callN: 0, okN: 0, callH: 0, okH: 0, callS: 0, okS: 0 };
 function other(g, s) {                                                                  // 선언·교환은 봇과 대역이 같은 방식(카드 결정만 다르다)
   var mate = g.tichu[(s + 2) % 4] > 0;
@@ -44,7 +46,7 @@ function ahead(g, s, q) {                                                       
   var t0 = Date.now(), r;
   if (XN && g.phase === 'exchange' && !g.exchangeGive[s]) { r = XN.give(g, s, { kind: OPT.indexOf('kind') >= 0 }); T.fxC++; T.fxMs += Date.now() - t0; return { type: 'submit_exchange', seat: s, give: r }; }
   if (FX && g.phase === 'exchange' && !g.exchangeGive[s]) { r = fore.exchange(g, s); T.fxC++; T.fxMs += Date.now() - t0; return { type: 'submit_exchange', seat: s, give: r.give }; }
-  if (FT && g.phase === 'play' && g.turnSeat === s && !g.playedFirst[s] && !g.tichu[s] && !(g.tichu[(s + 2) % 4] > 0)) { r = fore.tichu(g, s, q === 'N' ? fo : {}); T.ftC++; T.ftMs += Date.now() - t0; if (r.call) { T.ftY++; return { type: 'call_tichu', seat: s }; } return true; }
+  if (FT && g.phase === 'play' && g.turnSeat === s && !g.playedFirst[s] && !g.tichu[s] && !(g.tichu[(s + 2) % 4] > 0)) { r = CT && q === 'N' ? { call: decl.pFirst14(g.hands[s]) >= 0.10 && CT.gain(g, s, HUM) > ctm } : fore.tichu(g, s, q === 'N' ? fo : {}); T.ftC++; T.ftMs += Date.now() - t0; if (r.call) { T.ftY++; return { type: 'call_tichu', seat: s }; } return true; }
   return null;
 }
 function quick(g, s, pol) {                                                             // 탐색 없이 작은 망이 고른 수(값싼 비교용)
@@ -84,7 +86,7 @@ function standin(g, s, h) {
 }
 /* who: 좌석별 'N'(후보) | 'H'(5단) | null(대역). 반환은 team 기준 점수차 */
 function round(seed, who, team) {
-  var g = new C.Game({ seed: seed, targetScore: 500 }), h = [], k = 0, bank = [0, 1, 2, 3].map(function () { return { ms: 0 }; });
+  var g = new C.Game({ seed: seed, targetScore: 500 }), h = [], k = 0, bank = [0, 1, 2, 3].map(function () { return { ms: 0 }; }); HUM = who.map(function (w) { return w ? 0 : 1; });
   var fp = { N: [0, 1, 2, 3].map(function (s) { return who[s] ? fiveN : human; }), H: nh || !same ? fiveH : null }; if (!fp.H) fp.H = fp.N;
   while (g.phase !== 'roundEnd' && g.phase !== 'gameEnd' && ++k < 900) {
     var w = g.waitingOn(); if (!w.length) return null; var s = w[0], a = who[s] ? bot(g, s, h, bank[s], fp[who[s]], who[s]) : standin(g, s, h);

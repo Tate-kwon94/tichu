@@ -16,5 +16,13 @@ for p in $(seq 0 $((P-1))); do j=$(( I * 4 + p )); s=$(( I * 10000 + p * 1000 ))
     # 3차: 세 재료를 합친 후보(6세대 망 + 부른 사람 상상 + 선언 1,024판·여유 30) 대 6단. 0.38초 = 실서버의 3.8초
     all3b) mkdir -p out/all3b; m bots 380 $((190000000 + s)) 50 ${L:-9000} out/all3b/$j.jsonl ${G/g5_2k/g6_1k},netH=ml/nets6/g5_2k.json,db=1,ftn=1024,ftm=30 & ;;
     all3s) mkdir -p out/all3s; m 2v2 380 $((191000000 + s)) 100 ${L:-9000} out/all3s/$j.jsonl ${G/g5_2k/g6_1k},netH=ml/nets6/g5_2k.json,db=1,ftn=1024,ftm=30 & ;;
+    # 4차: 선언 망 — 정답(봇끼리 갈라 둔 판) → 학습을 3번 되풀이한 뒤 6단과 대결. 앞 1만 딜은 2차의 갈래와 같은 딜
+    lab1)  node ml/gen-call-labels.js ml/nets6/g6_1k.json $((200000000 + j * 100000)) ${L:-360} out/l$j.bin & ;;
+    lab2)  node ml/gen-call-labels.js ml/nets6/g6_1k.json $((210000000 + j * 100000)) ${L:-360} out/l$j.bin net/k1.json & ;;
+    lab3)  node ml/gen-call-labels.js ml/nets6/g6_1k.json $((220000000 + j * 100000)) ${L:-360} out/l$j.bin net/k2.json & ;;
+    callb) b=(k1:0 k2:0 k3:0 k3:15); a=${b[$p]}; d=out/b_${a/:/_}; mkdir -p $d
+           m bots 380 $((186000000 + I % 10 * 40000 + I / 10 * 20000)) 19999 ${L:-2400} $d/$j.jsonl $G,raw,ctn=net/${a%:*}.json,ctm=${a#*:} & ;;
+    calls) b=(k1:0 k2:0 k3:0 k3:15); a=${b[$p]}; d=out/s_${a/:/_}; mkdir -p $d
+           m 2v2 380 $((187000000 + I * 40000)) 39999 ${L:-2400} $d/$j.jsonl $G,raw,ctn=net/${a%:*}.json,ctm=${a#*:} & ;;
   esac
 done; wait; true
