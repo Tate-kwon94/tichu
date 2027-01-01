@@ -1,10 +1,10 @@
 name: dan7
-# 7단 재료 측정 — 측정 브랜치 푸시로만 돈다(배포와 무관). 작업 내용은 ml/run-dan7.sh
+# 7단 재료 측정 2차 — 측정 브랜치 푸시로만 돈다(배포와 무관). 작업 내용은 ml/run-dan7.sh
 on:
   push:
     branches: [dan7-measure]
 jobs:
-  bias:
+  marg:
     runs-on: ubuntu-latest
     timeout-minutes: 345
     strategy:
@@ -13,22 +13,22 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
       - uses: actions/checkout@v4
-      - run: bash ml/run-dan7.sh bias ${{ matrix.shard }}
+      - run: bash ml/run-dan7.sh marg ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'bias-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
-  bias-sum:
-    needs: bias
+        with: { name: 'marg-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+  marg-sum:
+    needs: marg
     if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: out, pattern: 'bias-*', merge-multiple: true }
-      - run: for d in out; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
+        with: { path: out, pattern: 'marg-*', merge-multiple: true }
+      - run: for d in out/*/; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
-        with: { name: 'all-bias', path: out/ }
-  call:
+        with: { name: 'all-marg', path: out/ }
+  biass:
     runs-on: ubuntu-latest
     timeout-minutes: 345
     strategy:
@@ -37,22 +37,22 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
       - uses: actions/checkout@v4
-      - run: bash ml/run-dan7.sh call ${{ matrix.shard }}
+      - run: bash ml/run-dan7.sh biass ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'call-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
-  call-sum:
-    needs: call
+        with: { name: 'biass-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+  biass-sum:
+    needs: biass
     if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: out, pattern: 'call-*', merge-multiple: true }
-      - run: for d in out/c0 out/c1 out/c2 out/c3; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
+        with: { path: out, pattern: 'biass-*', merge-multiple: true }
+      - run: for d in out/*/; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
-        with: { name: 'all-call', path: out/ }
-  time:
+        with: { name: 'all-biass', path: out/ }
+  g6s:
     runs-on: ubuntu-latest
     timeout-minutes: 345
     strategy:
@@ -61,22 +61,22 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
       - uses: actions/checkout@v4
-      - run: bash ml/run-dan7.sh time ${{ matrix.shard }}
+      - run: bash ml/run-dan7.sh g6s ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'time-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
-  time-sum:
-    needs: time
+        with: { name: 'g6s-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+  g6s-sum:
+    needs: g6s
     if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: out, pattern: 'time-*', merge-multiple: true }
-      - run: for d in out; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
+        with: { path: out, pattern: 'g6s-*', merge-multiple: true }
+      - run: for d in out/*/; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
-        with: { name: 'all-time', path: out/ }
-  labels:
+        with: { name: 'all-g6s', path: out/ }
+  margs:
     runs-on: ubuntu-latest
     timeout-minutes: 345
     strategy:
@@ -85,7 +85,18 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
       - uses: actions/checkout@v4
-      - run: bash ml/run-dan7.sh labels ${{ matrix.shard }}
+      - run: bash ml/run-dan7.sh margs ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'labels-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+        with: { name: 'margs-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+  margs-sum:
+    needs: margs
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: out, pattern: 'margs-*', merge-multiple: true }
+      - run: for d in out/*/; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with: { name: 'all-margs', path: out/ }

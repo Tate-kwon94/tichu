@@ -1,19 +1,17 @@
 #!/usr/bin/env bash
-# 7단 재료 측정 한 조각 (GitHub Actions). 사용: bash ml/run-dan7.sh <time|bias|call|labels> <조각 번호>
-set -u; K=$1; I=$2; P=$(nproc); mkdir -p out; T=ml/standin/super3_A.json
+# 7단 재료 측정 2차, 한 조각 (GitHub Actions). 사용: bash ml/run-dan7.sh <marg|margs|biass|g6s> <조각 번호> [초]
+# 1차(시드 1.81~1.84억, 커밋 fb04019): 생각 시간 10배 +7.7, 부른 사람 상상 +4.9, 선언 1,024판 여유 0/15/30 = -2.0/+2.2/+4.9
+set -u; K=$1; I=$2; L=${3:-}; P=$(nproc); [ "$P" -gt 4 ] && P=4; mkdir -p out; T=ml/standin/super3_A.json
 G=dog,crn,net=ml/nets6/g5_2k.json,c=2,prior=1,fxn=ml/nets6/x12.json,ft,both
-m() { node ml/match-partner.js "$1" $T none "$2" "$3" "$4" "$5" "$6" "$G$7"; }
-for p in $(seq 0 $((P-1))); do s=$(( I * 10000 + p * 1000 ))
+m() { node ml/match-partner.js "$1" $T none "$2" "$3" "$4" "$5" "$6" "$7"; }
+arms=(1024:30 1024:45 1024:60 1024:80 64:30 64:45 64:60 64:80)
+for p in $(seq 0 $((P-1))); do j=$(( I * 4 + p )); s=$(( I * 10000 + p * 1000 ))
   case $K in
-    time)   m bots 3800 $((181000000 + s)) $(( (60 + P - 1) / P )) 9000 out/time_${I}_$p.jsonl ,msH=380 & ;;      # 생각 시간 10배의 값
-    bias)   m bots 380 $((182000000 + s)) $(( (200 + P - 1) / P )) 9000 out/bias_${I}_$p.jsonl ,db=1 & ;;          # 티츄 부른 사람은 패가 좋다고 상상
-    call)   mkdir -p out/c0 out/c1 out/c2 out/c3                                                                    # 선언의 운 지우기(상상 1,024판), 여유 15·0·30, 사람 대역 옆
-            case $((p % 4)) in
-              0) m bots 380 $((183000000 + s)) 9999 2700 out/c0/${I}_$p.jsonl ,raw,ftn=1024 & ;;
-              1) m bots 380 $((183000000 + s - 1000)) 9999 2700 out/c1/${I}_$p.jsonl ,raw,ftn=1024,ftm=0 & ;;
-              2) m bots 380 $((183000000 + s - 2000)) 9999 2700 out/c2/${I}_$p.jsonl ,raw,ftn=1024,ftm=30 & ;;
-              3) m 2v2 380 $((183500000 + s)) 9999 2700 out/c3/${I}_$p.jsonl ,raw,ftn=1024 & ;;
-            esac ;;
-    labels) node ml/gen-dan6-labels.js 3800 $((184000000 + s)) 25 19800 out/s${I}_$p ml/nets6/g5_2k.json 2 1 ml/nets6/x12.json > out/s${I}_$p.log 2>&1 & ;;
+    marg)  a=${arms[$((j % 8))]}; d=out/b_${a/:/_}; mkdir -p $d                                                    # 여유 점수 고르기(봇 넷). 갈래끼리 같은 딜
+           m bots 380 $((186000000 + j / 8 * 40000)) 39999 ${L:-3300} $d/$j.jsonl $G,raw,ftn=${a%:*},ftm=${a#*:} & ;;
+    margs) b=(1024:30 1024:45 64:30 64:45); a=${b[$p]}; d=out/s_${a/:/_}; mkdir -p $d                               # 사람 대역 옆에서도 이득인가
+           m 2v2 380 $((187000000 + I * 40000)) 39999 ${L:-1800} $d/$j.jsonl $G,raw,ftn=${a%:*},ftm=${a#*:} & ;;
+    biass) mkdir -p out/biass; m 2v2 380 $((188000000 + s)) 75 ${L:-9000} out/biass/$j.jsonl $G,db=1 & ;;           # 부른 사람 상상, 사람 대역 옆
+    g6s)   mkdir -p out/g6s; m bots 380 $((189000000 + s)) 50 ${L:-9000} out/g6s/$j.jsonl ${G/g5_2k/g6_1k},netH=ml/nets6/g5_2k.json & ;;  # 6세대 망, 탐색까지
   esac
-done; wait; cat out/*.log 2>/dev/null; true
+done; wait; true
