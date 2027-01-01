@@ -27,5 +27,9 @@ for p in $(seq 0 $((P-1))); do j=$(( I * 4 + p )); s=$(( I * 10000 + p * 1000 ))
     # 5차: 시합과 같은 대역으로 만든 정답(lab4)과, 같은 선언 순간을 모든 방법으로 채점한 표(mix)
     lab4)  node ml/gen-call-labels.js ml/nets6/g6_1k.json $((230000000 + j * 100000)) ${L:-900} out/l$j.bin ml/nets6/k3.json sup & ;;
     mix)   node ml/gen-call-labels.js ml/nets6/g6_1k.json $((240000000 + j * 100000)) ${L:-2400} out/m$j.bin ml/nets6/k3.json sup,mix & ;;
+    # 6차 = 최종 시험: 6세대 망 + 부른 사람 상상 + 선언(망 k4와 64판 상상을 섞음) 대 6단. 새 시드, 합격선은 돌리기 전에 정했다
+    fb|fs|fv|fb3|fs3|fv3)
+           case $K in fb) x="bots 380" n=50 z=250;; fs) x="2v2 380" n=200 z=251;; fv) x="3v1 380" n=300 z=255;; fb3) x="bots 3800" n=40 z=254;; fs3) x="2v2 3800" n=100 z=253;; fv3) x="3v1 3800" n=100 z=252;; esac
+           mkdir -p out/$K; m $x $((z * 1000000 + s)) $n ${L:-19500} out/$K/$j.jsonl ${G/g5_2k/g6_1k},netH=ml/nets6/g5_2k.json,db=1,ctn=ml/nets6/k4.json,ctb=-5.95:0.70:0.30 & ;;
   esac
 done; wait; true
