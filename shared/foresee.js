@@ -48,11 +48,11 @@ function create(o) {
     var w = world(g, seat, rnd, grandOk); for (var s = 0; s < 4; s++) if (s !== seat && !w.apply({ type: 'submit_exchange', seat: s, give: o.give(w, s) }).ok) return null;
     return w;
   }
-  function act(g, s, mute) {
+  function act(g, s, mute, later, me) {
     var mate = g.tichu[(s + 2) % 4] > 0;
     if (g.phase === 'exchange' && !g.exchangeGive[s]) return { type: 'submit_exchange', seat: s, give: o.give(g, s) };
     if (g.phase !== 'play' || g.turnSeat !== s) return B.botDecide(g, s, 'normal');
-    if (s !== mute && !g.playedFirst[s] && !g.tichu[s] && !mate && o.decl.tichu(g.hands[s])) return { type: 'call_tichu', seat: s };
+    if (s !== mute && !g.playedFirst[s] && !g.tichu[s] && !mate && (later && s === me ? later(g, s) : o.decl.tichu(g.hands[s]))) return { type: 'call_tichu', seat: s };
     var gm = C.genMoves(g.hands[s], g.currentCombo, g.wish), cs = gm.moves.map(function (m) { return { c: m.cards, t: m.combo.type, r: m.combo.rank, l: m.combo.length }; });
     if (g.currentCombo && !gm.forced) cs.push({ t: 'pass' });
     var d = cs[cs.length === 1 ? 0 : o.pol.pick(g, s, cs)]; if (d.t === 'pass') return { type: 'pass_turn', seat: s };
@@ -60,10 +60,10 @@ function create(o) {
     if (d.c.indexOf('MJ') >= 0) { var w = B.botWish(g.hands[s].filter(function (x) { return d.c.indexOf(x) < 0; }), null); if (w) a.wish = w; }
     return a;
   }
-  function finish(g, seat, mute) {                                  // 우리 팀 − 상대 팀, 실패하면 null
+  function finish(g, seat, mute, later) {                           // 우리 팀 − 상대 팀, 실패하면 null. later: 이번 차례만 안 부르고 다음부터는 이 함수로 다시 정한다
     for (var k = 0; g.phase !== 'roundEnd' && g.phase !== 'gameEnd'; k++) {
       var w = g.waitingOn(); if (!w.length || k > 900) return null;
-      var a = act(g, w[0], mute); if (!a || !g.apply(a).ok) return null;
+      var a = act(g, w[0], mute, later, seat); if (!a || !g.apply(a).ok) return null; if (later && w[0] === mute) mute = -1;
     }
     var d = g.roundSummary && g.roundSummary.deltas; return d ? (seat % 2 ? d.teamB - d.teamA : d.teamA - d.teamB) : null;
   }
@@ -75,10 +75,10 @@ function create(o) {
     if (o.decl.pFirst14(game.hands[seat]) < (opt.lo != null ? opt.lo : 0.15)) return { call: false, n: 0 };
     for (var i = 0; i < n && !(end && i >= 16 && Date.now() > end); i++) {
       var no = world(game, seat, rnd), yes = no.clone(); if (!yes.apply({ type: 'call_tichu', seat: seat }).ok) return { call: false, n: 0 };
-      var a = finish(yes, seat, seat), b = finish(no, seat, seat); if (a != null && b != null) d.push(a - b);
-      if (i % 16 === 15 && d.length > 8) { var q = stat(d); if (Math.abs(q.m - margin) > 3 * q.se) break; }   // 이미 뚜렷하면 그만 본다
+      var a = finish(yes, seat, seat), b = finish(no, seat, seat, opt.later); if (a != null && b != null) d.push(a - b);
+      if (!opt.all && i % 16 === 15 && d.length > 8) { var q = stat(d); if (Math.abs(q.m - margin) > 3 * q.se) break; }   // 이미 뚜렷하면 그만 본다
     }
-    var z = stat(d); return { call: d.length > 8 && z.m > margin, n: d.length, gain: z.m };
+    if (opt.all) return d; var z = stat(d); return { call: d.length > 8 && z.m > margin, n: d.length, gain: z.m };
   }
 
   /* 교환: 기본 교환에서 한 장만 바꾼 후보 → 1차로 거르고 → 좋은 것끼리 합쳐 → 새 상상 패로 결선. */

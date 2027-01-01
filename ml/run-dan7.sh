@@ -24,5 +24,8 @@ for p in $(seq 0 $((P-1))); do j=$(( I * 4 + p )); s=$(( I * 10000 + p * 1000 ))
            m bots 380 $((186000000 + I % 10 * 40000 + I / 10 * 20000)) 19999 ${L:-2400} $d/$j.jsonl $G,raw,ctn=net/${a%:*}.json,ctm=${a#*:} & ;;
     calls) b=(k1:0 k2:0 k3:0 k3:15); a=${b[$p]}; d=out/s_${a/:/_}; mkdir -p $d
            m 2v2 380 $((187000000 + I * 40000)) 39999 ${L:-2400} $d/$j.jsonl $G,raw,ctn=net/${a%:*}.json,ctm=${a#*:} & ;;
+    # 5차: 시합과 같은 대역으로 만든 정답(lab4)과, 같은 선언 순간을 모든 방법으로 채점한 표(mix)
+    lab4)  node ml/gen-call-labels.js ml/nets6/g6_1k.json $((230000000 + j * 100000)) ${L:-900} out/l$j.bin ml/nets6/k3.json sup & ;;
+    mix)   node ml/gen-call-labels.js ml/nets6/g6_1k.json $((240000000 + j * 100000)) ${L:-2400} out/m$j.bin ml/nets6/k3.json sup,mix & ;;
   esac
 done; wait; true
