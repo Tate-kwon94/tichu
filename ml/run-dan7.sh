@@ -38,5 +38,12 @@ for p in $(seq 0 $((P-1))); do j=$(( I * 4 + p )); s=$(( I * 10000 + p * 1000 ))
            m ${w#*:} 380 $((262000000 + I * 100000)) 99999 ${L:-2400} $d/$j.jsonl $X,sym,db=1,ctn=ml/nets6/k4.json,ctb=-5.95:0.70:0.30,raw,fxnH=ml/nets6/x12.json$o & ;;
     graw)  b=(g7m g7o g7m g7o); a=${b[$p]}; w=(s:2v2 h:2v2 b:bots v:3v1); w=${w[$((I % 4))]}; d=out/g_${w%:*}_$a; mkdir -p $d; o=; [ "${w%:*}" = h ] && o=,tnet=ml/nets6/g5_2k.json
            m ${w#*:} 380 $((265000000 + I * 100000 + p / 2 * 50000)) 49999 ${L:-1800} $d/$j.jsonl ${G/ml\/nets6\/g5_2k/net\/$a},netH=ml/nets6/g6_1k.json,sym,db=1,ctn=ml/nets6/k4.json,ctb=-5.95:0.70:0.30,raw$o & ;;
+    # 8차: 7차에서 고른 교환 망 x3b·카드 망 g7m을 7단 후보에 합쳐 탐색까지 넣고 6단과 대결(0.38초 = 실서버 속도). 합격선은 돌리기 전에 정했다
+    # cs 시합용 대역 옆 | ch 강한 대역 옆 | cb 봇 넷 | cv 사람 셋+봇 | xh 강한 대역 옆에서 교환 망만 x3b 대 x12(나머지는 양쪽 다 새 후보)
+    cs|ch|cb|cv|xh)
+           o=; N=${G/g5_2k/g7m}; N=${N/x12/x3b},fxnH=ml/nets6/x12.json,db=1,ctn=ml/nets6/k4.json,ctb=-5.95:0.70:0.30
+           case $K in cs) x="2v2 380" n=200 z=280;; ch) x="2v2 380" n=200 z=281 o=,tnet=ml/nets6/g5_2k.json;; cb) x="bots 380" n=50 z=282;; cv) x="3v1 380" n=300 z=283;; xh) x="2v2 380" n=200 z=284 o=,tnet=ml/nets6/g5_2k.json;; esac
+           [ $K = xh ] && o=$o,sym || o=$o,netH=ml/nets6/g5_2k.json
+           mkdir -p out/$K; m $x $((z * 1000000 + s)) $n ${L:-19500} out/$K/$j.jsonl $N$o & ;;
   esac
 done; wait; true
