@@ -1,16 +1,134 @@
 name: dan7
-# 최종 시험(6차)에서 러너 연결이 끊긴 fs 2번 묶음만 다시 — 같은 시드, 같은 설정. 측정 브랜치 푸시로만 돈다(배포와 무관)
+# 7단 재료 측정 7차(교환 망·카드 망을 사람 대역과 섞어 가르치기) — 측정 브랜치 푸시로만 돈다(배포와 무관). 작업 내용은 ml/run-dan7.sh
 on:
   push:
     branches: [dan7-measure]
+permissions: { contents: read, actions: read }
 jobs:
-  fs:
+  xlab:
     runs-on: ubuntu-latest
-    timeout-minutes: 345
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
       - uses: actions/checkout@v4
-      - run: bash ml/run-dan7.sh fs 2
-      - run: for d in out/*/; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
+      - run: bash ml/run-dan7.sh xlab ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'fs-2', path: out/, if-no-files-found: ignore }
+        with: { name: 'xlab-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+  xtrain:
+    needs: xlab
+    if: '!cancelled()'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { out: 'x3s', opt: '--H 96 --H2 24' }
+          - { out: 'x3b', opt: '--H 192 --H2 32' }
+          - { out: 'x3n', opt: '--H 96 --H2 24 --nohum' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q numpy && pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with: { path: lab, pattern: 'xlab-*' }
+      - run: mkdir -p net && python ml/train_exch_net.py lab --out net/${{ matrix.out }}.json ${{ matrix.opt }} --epochs 12 --threads 4
+      - uses: actions/upload-artifact@v4
+        with: { name: 'xnet-${{ matrix.out }}', path: net/ }
+  xraw:
+    needs: xtrain
+    if: '!cancelled()'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: net, pattern: 'xnet-*', merge-multiple: true }
+      - run: bash ml/run-dan7.sh xraw ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'xraw-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+  xraw-sum:
+    needs: xraw
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: out, pattern: 'xraw-*', merge-multiple: true }
+      - run: for d in out/*/; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with: { name: 'all-xraw', path: out/ }
+  glab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ml/run-dan7.sh glab ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'glab-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+  gtrain:
+    needs: glab
+    if: '!cancelled()'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { out: 'g7m', dirs: 'lab/new' }
+          - { out: 'g7o', dirs: 'lab' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q numpy && pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/download-artifact@v4
+        with: { path: lab/new, pattern: 'glab-*' }
+      - uses: actions/download-artifact@v4
+        with: { path: lab/old, pattern: 'labels-*', run-id: 53122059978, github-token: '${{ github.token }}' }
+      - run: mkdir -p net && python ml/train_dan6.py ${{ matrix.dirs }} --init ml/nets6/g6_1k.json --out net/${{ matrix.out }}.json --mix 1.0 --lr 2e-3 --epochs 12 --threads 4
+      - uses: actions/upload-artifact@v4
+        with: { name: 'gnet-${{ matrix.out }}', path: net/ }
+  graw:
+    needs: gtrain
+    if: '!cancelled()'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: net, pattern: 'gnet-*', merge-multiple: true }
+      - run: bash ml/run-dan7.sh graw ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'graw-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+  graw-sum:
+    needs: graw
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: out, pattern: 'graw-*', merge-multiple: true }
+      - run: for d in out/*/; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with: { name: 'all-graw', path: out/ }

@@ -31,5 +31,12 @@ for p in $(seq 0 $((P-1))); do j=$(( I * 4 + p )); s=$(( I * 10000 + p * 1000 ))
     fb|fs|fv|fb3|fs3|fv3)
            case $K in fb) x="bots 380" n=50 z=250;; fs) x="2v2 380" n=200 z=251;; fv) x="3v1 380" n=300 z=255;; fb3) x="bots 3800" n=40 z=254;; fs3) x="2v2 3800" n=100 z=253;; fv3) x="3v1 3800" n=100 z=252;; esac
            mkdir -p out/$K; m $x $((z * 1000000 + s)) $n ${L:-19500} out/$K/$j.jsonl ${G/g5_2k/g6_1k},netH=ml/nets6/g5_2k.json,db=1,ctn=ml/nets6/k4.json,ctb=-5.95:0.70:0.30 & ;;
+    # 7차: 교환 망과 카드 망을 사람 대역과 섞어 가르치기(seatmix.js). 시합은 양쪽 모두 7단 후보(sym)이고 그 재료만 다르다. 탐색 없는 빠른 시합, 갈래끼리 같은 딜
+    xlab)  node ml/gen-exch-mix.js ml/nets6/g6_1k.json ml/nets6/x12.json ml/nets6/k4.json $((260000000 + j * 10000)) ${L:-3600} out/x$j.bin & ;;
+    glab)  node ml/gen-dan6-labels.js 3800 $((261000000 + s)) 150 ${L:-16000} out/g$j ml/nets6/g6_1k.json 2 1 ml/nets6/x12.json ml/nets6/k4.json > out/g$j.log 2>&1 & ;;
+    xraw)  b=(net/x3s.json net/x3b.json net/x3n.json ml/nets6/x12.json); a=${b[$p]}; w=(s:2v2 h:2v2 b:bots v:3v1); w=${w[$((I % 4))]}; d=out/x_${w%:*}_$(basename $a .json); mkdir -p $d; o=; [ "${w%:*}" = h ] && o=,tnet=ml/nets6/g5_2k.json; X=${G/g5_2k/g6_1k}; X=${X/ml\/nets6\/x12.json/$a}
+           m ${w#*:} 380 $((262000000 + I * 100000)) 99999 ${L:-2400} $d/$j.jsonl $X,sym,db=1,ctn=ml/nets6/k4.json,ctb=-5.95:0.70:0.30,raw,fxnH=ml/nets6/x12.json$o & ;;
+    graw)  b=(g7m g7o g7m g7o); a=${b[$p]}; w=(s:2v2 h:2v2 b:bots v:3v1); w=${w[$((I % 4))]}; d=out/g_${w%:*}_$a; mkdir -p $d; o=; [ "${w%:*}" = h ] && o=,tnet=ml/nets6/g5_2k.json
+           m ${w#*:} 380 $((265000000 + I * 100000 + p / 2 * 50000)) 49999 ${L:-1800} $d/$j.jsonl ${G/ml\/nets6\/g5_2k/net\/$a},netH=ml/nets6/g6_1k.json,sym,db=1,ctn=ml/nets6/k4.json,ctb=-5.95:0.70:0.30,raw$o & ;;
   esac
 done; wait; true

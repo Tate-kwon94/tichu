@@ -8,6 +8,7 @@
  *       (none = 대조군: 양쪽 모두 5단, dog = 후보에 파트너 개 약속, crn = 후보 탐색이 공통 상상 패 사용, fx/ft = 후보만 교환/스몰 선언을 상상해서 정함, fxn=<망.json> = 후보만 교환 망,
  *        7단 재료: both = 양쪽 모두 6단(아래 것만 후보가 다름), msH=<상대 예산ms>, db=<티츄 부른 사람은 패가 좋다고 상상하는 세기 0~1>, pin=<남의 패를 이 확률로 훔쳐본다 — 상한 측정용>, ftn/ftm = 후보 선언의 상상 판 수/여유, raw = 카드는 탐색 없이 작은 망으로,
  *        ctn=<망.json>/ctm=<여유> = 후보의 스몰 선언을 선언 망(shared/call-net.js)이 정함, ctb=<a:b:c> = a + b×망 + c×상상(ftn판) > 0이면 부름. 상상의 여유를 망이 패마다 정하는 것과 같다)
+ *        7차: sym = 상대도 7단 후보(ctn/ctb/db를 양쪽에), fxnH=<상대 교환 망.json>, tnet=<망.json> = 사람 자리를 이 작은 망으로(보정 없음 — 강한 대역)
  * 집계: node ml/match-partner.js agg <dir> */
 'use strict';
 var path = require('path'), fs = require('fs'), R = path.join(__dirname, '..'), A = process.argv.slice(2);
@@ -35,6 +36,7 @@ var xn = OPT.filter(function (o) { return o.slice(0, 4) === 'fxn='; })[0], XN = 
 var FX = OPT.indexOf('fx') >= 0, FT = OPT.indexOf('ft') >= 0, fore = FX || FT ? require(R + '/shared/foresee.js').create({ pol: P.create(J(path.resolve(R, nw.slice(4)))), decl: decl, give: function (g, s) { return ex4.give(g, s) || ex3.give(g, s) || B.botExchange(g, s, { keepSpecials: true }); } }) : null;
 var cn = OPT.filter(function (o) { return o.slice(0, 4) === 'ctn='; })[0], CT = cn ? require(R + '/shared/call-net.js').create(J(path.resolve(R, cn.slice(4)))) : null, ctm = num('ctm', 0), HUM = [0, 0, 0, 0], cb = OPT.filter(function (o) { return o.slice(0, 4) === 'ctb='; })[0], CB = cb ? cb.slice(4).split(':').map(Number) : null;
 if (CB && !(CT && CB.length === 3 && CB[2] > 0)) throw new Error('ctb는 ctn과 함께, 숫자 셋(c > 0)');
+var SYM = OPT.indexOf('sym') >= 0, file = function (k) { var o = OPT.filter(function (x) { return x.slice(0, k.length + 1) === k + '='; })[0]; return o ? J(path.resolve(R, o.slice(k.length + 1))) : null; }, xh = file('fxnH'), XNH = xh ? require(R + '/shared/exchange-net.js').create(xh) : XN, tn = file('tnet'); if (tn) table = P.create(tn);
 var T = { msN: 0, simN: 0, cN: 0, dogN: 0, nodogN: 0, msH: 0, simH: 0, cH: 0, dogH: 0, nodogH: 0, fxC: 0, fxMs: 0, ftC: 0, ftMs: 0, ftY: 0, callN: 0, okN: 0, callH: 0, okH: 0, callS: 0, okS: 0 };
 function other(g, s) {                                                                  // 선언·교환은 봇과 대역이 같은 방식(카드 결정만 다르다)
   var mate = g.tichu[(s + 2) % 4] > 0;
@@ -45,9 +47,9 @@ function other(g, s) {                                                          
 }
 function ahead(g, s, q) {                                                                  // 7단: 행동이면 그대로 둔다, true면 "이번 차례엔 부르지 않기로 정함", null이면 원래 방식
   var t0 = Date.now(), r;
-  if (XN && g.phase === 'exchange' && !g.exchangeGive[s]) { r = XN.give(g, s, { kind: OPT.indexOf('kind') >= 0 }); T.fxC++; T.fxMs += Date.now() - t0; return { type: 'submit_exchange', seat: s, give: r }; }
+  if (XN && g.phase === 'exchange' && !g.exchangeGive[s]) { r = (q === 'N' ? XN : XNH).give(g, s, { kind: OPT.indexOf('kind') >= 0, hum: HUM }); T.fxC++; T.fxMs += Date.now() - t0; return { type: 'submit_exchange', seat: s, give: r }; }
   if (FX && g.phase === 'exchange' && !g.exchangeGive[s]) { r = fore.exchange(g, s); T.fxC++; T.fxMs += Date.now() - t0; return { type: 'submit_exchange', seat: s, give: r.give }; }
-  if (FT && g.phase === 'play' && g.turnSeat === s && !g.playedFirst[s] && !g.tichu[s] && !(g.tichu[(s + 2) % 4] > 0)) { r = CB && q === 'N' ? fore.tichu(g, s, { n: fo.n, lo: 0.10, margin: -(CB[0] + CB[1] * CT.gain(g, s, HUM)) / CB[2] }) : CT && q === 'N' ? { call: decl.pFirst14(g.hands[s]) >= 0.10 && CT.gain(g, s, HUM) > ctm } : fore.tichu(g, s, q === 'N' ? fo : {}); T.ftC++; T.ftMs += Date.now() - t0; if (r.call) { T.ftY++; return { type: 'call_tichu', seat: s }; } return true; }
+  if (FT && g.phase === 'play' && g.turnSeat === s && !g.playedFirst[s] && !g.tichu[s] && !(g.tichu[(s + 2) % 4] > 0)) { r = CB && (SYM || q === 'N') ? fore.tichu(g, s, { n: fo.n, lo: 0.10, margin: -(CB[0] + CB[1] * CT.gain(g, s, HUM)) / CB[2] }) : CT && (SYM || q === 'N') ? { call: decl.pFirst14(g.hands[s]) >= 0.10 && CT.gain(g, s, HUM) > ctm } : fore.tichu(g, s, SYM || q === 'N' ? fo : {}); T.ftC++; T.ftMs += Date.now() - t0; if (r.call) { T.ftY++; return { type: 'call_tichu', seat: s }; } return true; }
   return null;
 }
 function quick(g, s, pol) {                                                             // 탐색 없이 작은 망이 고른 수(값싼 비교용)
@@ -64,7 +66,7 @@ function bot(g, s, h, bank, fp, q) {
   var st = globalThis.__TICHU_STAT = { sims: 0, dec: 0 }, t0 = Date.now(), m = (s + 2) % 4;
   if (raw) { a = quick(g, s, fp); } else {
   var bms = q === 'N' ? ms : msH; globalThis.__TICHU_PIN = q === 'N' ? pin : 0;
-  a = hy.decidePuct(g, s, h, { budgetMs: bms, declBias: q === 'N' ? db : 0, c: q === 'N' ? cN : cH, priorPol: (q === 'N' ? prN : prH) ? { pol: q === 'N' ? fiveN : fiveH, w: q === 'N' ? prN : prH } : null, repCap: 1e9, fastPol: fp, crn: crn && (same || q === 'N'), tm: { bank: bank, checkAt: 0.35, stopShare: 0.90, stopMargin: 0.55, maxExtra: 0, hardCap: Math.round(bms * 5000 / 3800) } }); globalThis.__TICHU_PIN = 0; }
+  a = hy.decidePuct(g, s, h, { budgetMs: bms, declBias: SYM || q === 'N' ? db : 0, c: q === 'N' ? cN : cH, priorPol: (q === 'N' ? prN : prH) ? { pol: q === 'N' ? fiveN : fiveH, w: q === 'N' ? prN : prH } : null, repCap: 1e9, fastPol: fp, crn: crn && (same || q === 'N'), tm: { bank: bank, checkAt: 0.35, stopShare: 0.90, stopMargin: 0.55, maxExtra: 0, hardCap: Math.round(bms * 5000 / 3800) } }); globalThis.__TICHU_PIN = 0; }
   if (st.dec) { T['ms' + q] += Date.now() - t0; T['sim' + q] += st.sims; T['c' + q]++; }
   a = B.guardPhoenixSingle(g, s, B.guardDragonSingle(g, s, B.guardPartnerTichu(g, s, a)));
   if (dog && (same || q === 'N')) a = B.guardPartnerDog(g, s, a);
