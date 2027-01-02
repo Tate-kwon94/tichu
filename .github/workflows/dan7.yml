@@ -1,11 +1,11 @@
 name: dan7
-# 7단 재료 측정 8차(7차에서 고른 교환 망·카드 망을 합친 후보 대 6단, 탐색 포함 0.38초) — 측정 브랜치 푸시로만 돈다(배포와 무관). 작업 내용은 ml/run-dan7.sh
+# 7단 최종 시험(9차: 교환 망 x3b·카드 망 g7m을 합친 후보 대 6단, 3.8초) — 측정 브랜치 푸시로만 돈다(배포와 무관). 작업 내용은 ml/run-dan7.sh
 on:
   push:
     branches: [dan7-measure]
 permissions: { contents: read, actions: read }
 jobs:
-  cs:
+  cs3:
     runs-on: ubuntu-latest
     timeout-minutes: 345
     strategy:
@@ -14,22 +14,22 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
       - uses: actions/checkout@v4
-      - run: bash ml/run-dan7.sh cs ${{ matrix.shard }}
+      - run: bash ml/run-dan7.sh cs3 ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'cs-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
-  cs-sum:
-    needs: cs
+        with: { name: 'cs3-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+  cs3-sum:
+    needs: cs3
     if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: out, pattern: 'cs-*', merge-multiple: true }
+        with: { path: out, pattern: 'cs3-*', merge-multiple: true }
       - run: for d in out/*/; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
-        with: { name: 'all-cs', path: out/ }
-  ch:
+        with: { name: 'all-cs3', path: out/ }
+  ch3:
     runs-on: ubuntu-latest
     timeout-minutes: 345
     strategy:
@@ -38,22 +38,22 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
       - uses: actions/checkout@v4
-      - run: bash ml/run-dan7.sh ch ${{ matrix.shard }}
+      - run: bash ml/run-dan7.sh ch3 ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'ch-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
-  ch-sum:
-    needs: ch
+        with: { name: 'ch3-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+  ch3-sum:
+    needs: ch3
     if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: out, pattern: 'ch-*', merge-multiple: true }
+        with: { path: out, pattern: 'ch3-*', merge-multiple: true }
       - run: for d in out/*/; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
-        with: { name: 'all-ch', path: out/ }
-  xh:
+        with: { name: 'all-ch3', path: out/ }
+  cv3:
     runs-on: ubuntu-latest
     timeout-minutes: 345
     strategy:
@@ -62,22 +62,22 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
       - uses: actions/checkout@v4
-      - run: bash ml/run-dan7.sh xh ${{ matrix.shard }}
+      - run: bash ml/run-dan7.sh cv3 ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'xh-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
-  xh-sum:
-    needs: xh
+        with: { name: 'cv3-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+  cv3-sum:
+    needs: cv3
     if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: out, pattern: 'xh-*', merge-multiple: true }
+        with: { path: out, pattern: 'cv3-*', merge-multiple: true }
       - run: for d in out/*/; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
-        with: { name: 'all-xh', path: out/ }
-  cb:
+        with: { name: 'all-cv3', path: out/ }
+  cb3:
     runs-on: ubuntu-latest
     timeout-minutes: 345
     strategy:
@@ -86,42 +86,18 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
       - uses: actions/checkout@v4
-      - run: bash ml/run-dan7.sh cb ${{ matrix.shard }}
+      - run: bash ml/run-dan7.sh cb3 ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'cb-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
-  cb-sum:
-    needs: cb
+        with: { name: 'cb3-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
+  cb3-sum:
+    needs: cb3
     if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: out, pattern: 'cb-*', merge-multiple: true }
+        with: { path: out, pattern: 'cb3-*', merge-multiple: true }
       - run: for d in out/*/; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
-        with: { name: 'all-cb', path: out/ }
-  cv:
-    runs-on: ubuntu-latest
-    timeout-minutes: 345
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
-    steps:
-      - uses: actions/checkout@v4
-      - run: bash ml/run-dan7.sh cv ${{ matrix.shard }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: 'cv-${{ matrix.shard }}', path: out/, if-no-files-found: ignore }
-  cv-sum:
-    needs: cv
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { path: out, pattern: 'cv-*', merge-multiple: true }
-      - run: for d in out/*/; do node ml/match-partner.js agg $d; done | tee -a $GITHUB_STEP_SUMMARY
-      - uses: actions/upload-artifact@v4
-        with: { name: 'all-cv', path: out/ }
+        with: { name: 'all-cb3', path: out/ }
