@@ -59,12 +59,12 @@ function getExch4() {
   }
   return exch4;
 }
-// 5·6단 플레이아웃 망 — 가상 대국을 두는 정책을 보통봇에서 소형 신경망으로 바꾼다(5단=3단 정책망 증류, 6단=탐색이 가르친 5세대).
+// 5·6·7단 플레이아웃 망 — 가상 대국을 두는 정책을 보통봇에서 소형 신경망으로 바꾼다(5단=3단 정책망 증류, 6단=탐색이 가르친 5세대, 7단=사람 대역과 섞어 둔 판으로 가르친 7세대).
 var playNets = {};                             // 단 → 망 | null(로드 실패 — 매번 다시 시도하지 않는다)
 function getPlayNet(dan) {
   if (dan in playNets) return playNets[dan];
   playNets[dan] = null;
-  // 로드 실패는 여기서 삼킨다(getExch4와 같은 이유 — 예외가 나가면 방이 영구 정지). null이면 아래 단으로 둔다(6→5→4).
+  // 로드 실패는 여기서 삼킨다(getExch4와 같은 이유 — 예외가 나가면 방이 영구 정지). null이면 아래 단으로 둔다(7→6→5→4).
   try {
     var PN = require(path.join(__dirname, '..', 'shared', 'playout-net.js'));
     playNets[dan] = PN.create(JSON.parse(require('fs').readFileSync(
@@ -75,25 +75,37 @@ function getPlayNet(dan) {
   }
   return playNets[dan];
 }
-// 6단은 카드를 내기 전의 두 결정도 바꾼다: 교환 = 상상 대국이 가르친 망, 스몰 티츄 = 그 자리에서 여러 판을 상상해 정한다.
-var dan6Exch, dan6Fore;                        // undefined = 아직 안 읽음, null = 실패(원래 방식으로 둔다)
-function getDan6Exch() {
-  if (dan6Exch !== undefined) return dan6Exch;
+// 6·7단은 카드를 내기 전의 두 결정도 바꾼다: 교환 = 상상 대국이 가르친 망, 스몰 티츄 = 그 자리에서 여러 판을 상상해 정한다.
+// 7단은 어느 자리가 사람인지도 본다(hum: 좌석별 1/0). 실패하면 한 단 아래 방식으로 둔다 — 예외가 밖으로 나가면 방이 멈춘다.
+var danExch = {}, danFore = {}, callNet7;       // undefined = 아직 안 읽음, null = 실패(매번 다시 시도하지 않는다)
+function sharedJson(name) { return JSON.parse(require('fs').readFileSync(path.join(__dirname, '..', 'shared', name), 'utf8')); }
+function getDanExch(dan) {
+  if (danExch[dan] !== undefined) return danExch[dan];
   try {
-    dan6Exch = require(path.join(__dirname, '..', 'shared', 'exchange-net.js')).create(JSON.parse(require('fs').readFileSync(
-      path.join(__dirname, '..', 'shared', 'weights-exchange6.json'), 'utf8')));
-    console.log('[tichu] 6단 교환 망 로드 완료');
-  } catch (e) { dan6Exch = null; console.error('[tichu] 6단 교환 망 로드 실패 — 4단 교환으로 폴백:', e.message); }
-  return dan6Exch;
+    danExch[dan] = require(path.join(__dirname, '..', 'shared', 'exchange-net.js')).create(sharedJson('weights-exchange' + dan + '.json'));
+    console.log('[tichu] ' + dan + '단 교환 망 로드 완료');
+  } catch (e) { danExch[dan] = null; console.error('[tichu] ' + dan + '단 교환 망 로드 실패 — 아래 단 교환으로 폴백:', e.message); }
+  return danExch[dan];
 }
-function dan6Give(g, seat) {
-  try { var n = getDan6Exch(); return n ? n.give(g, seat) : null; } catch (e) { console.error('[tichu] 6단 교환 실패 — 4단 교환으로 폴백:', e.message); return null; }
+function danGive(dan, g, seat, hum) {           // 7단 → 6단 → null(4단 교환)
+  for (var d = dan; d >= 6; d--) {
+    try { var n = getDanExch(d); if (n) return n.give(g, seat, hum); } catch (e) { console.error('[tichu] ' + d + '단 교환 실패 — 아래 단 교환으로 폴백:', e.message); }
+  }
+  return null;
 }
-function dan6Tichu(g, seat, pol) {
+function getCallNet7() {
+  if (callNet7 !== undefined) return callNet7;
+  try { callNet7 = require(path.join(__dirname, '..', 'shared', 'call-net.js')).create(sharedJson('weights-call7.json')); console.log('[tichu] 7단 선언 망 로드 완료'); }
+  catch (e) { callNet7 = null; console.error('[tichu] 7단 선언 망 로드 실패 — 6단 방식(상상만)으로 폴백:', e.message); }
+  return callNet7;
+}
+function danTichu(dan, g, seat, pol, hum) {
   try {
-    if (dan6Fore === undefined) dan6Fore = require(path.join(__dirname, '..', 'shared', 'foresee.js')).create({ pol: pol, decl: getDeclare() });
-    return dan6Fore.tichu(g, seat, { ms: 2500 }).call;
-  } catch (e) { console.error('[tichu] 6단 선언 판단 실패 — 선언 망으로 폴백:', e.message); return getDeclare().tichu(g.hands[seat]); }
+    if (!danFore[dan]) danFore[dan] = require(path.join(__dirname, '..', 'shared', 'foresee.js')).create({ pol: pol, decl: getDeclare() });
+    var o = { ms: 2500 }, cn = dan === 7 ? getCallNet7() : null;
+    if (cn) { o.lo = require(path.join(__dirname, '..', 'shared', 'call-net.js')).LO; o.margin = cn.margin(g, seat, hum); }   // 7단: 선언 망과 섞어, 넘어야 할 점수가 패마다 다르다
+    return danFore[dan].tichu(g, seat, o).call;
+  } catch (e) { console.error('[tichu] ' + dan + '단 선언 판단 실패 — 선언 망으로 폴백:', e.message); return getDeclare().tichu(g.hands[seat]); }
 }
 // 선언(티츄/라지) 신경망 — 66만 라운드 학습, EV 보정 임계
 var declNet = null;
@@ -364,9 +376,14 @@ function botAct(room, seat) {
   /* 6단 = 5단 + 새로 가르친 망(플레이아웃과 첫 추천 둘 다) + 공통 상상 패 + 탐색 상수 2 + 개 약속 + 교환 망 + 상상해서 정하는 스몰 티츄.
    * 승단전(5단 상대): 3.8초 봇끼리 1,200쌍 +66.64±3.29, 사람 대역 옆 2,880쌍 +39.21±1.86 /
    * 실서버 속도(380ms) 봇끼리 4,000쌍 +80.08±1.78, 대역 옆 5,760쌍 +41.87±1.31. */
-  var play6 = room.botLevel === 'super6' ? getPlayNet(6) : null;       // 망이 없으면 5단으로 둔다
-  var isDan5 = room.botLevel === 'super5' || (room.botLevel === 'super6' && !play6);
-  var isDan4 = room.botLevel === 'super4' || isDan5 || !!play6;
+  /* 7단 = 6단 + 사람 대역과 섞어 둔 판으로 가르친 카드 망·교환 망 + 티츄 부른 사람은 패가 좋다고 상상(declBias) + 선언 망과 상상을 섞은 스몰 티츄.
+   * 6단 상대 실서버 속도(380ms): 사람 대역 옆 16,000쌍 +21.58±0.84, 강한 대역 옆 +21.13±0.87, 대역 셋+봇 24,000쌍 +15.43±1.11, 봇끼리 4,000쌍 +35.73±1.93. */
+  var topDan = room.botLevel === 'super7' ? 7 : room.botLevel === 'super6' ? 6 : 0;
+  var playN = topDan ? getPlayNet(topDan) : null;                      // 망이 없으면 한 단씩 내려간다(7 → 6 → 5)
+  if (!playN && topDan === 7) { topDan = 6; playN = getPlayNet(6); }
+  var isDan5 = room.botLevel === 'super5' || (!!topDan && !playN);
+  var isDan4 = room.botLevel === 'super4' || isDan5 || !!playN;
+  var hum = room.seats.map(function (q) { return q && !q.isBot ? 1 : 0; });
   var isSuper = room.botLevel === 'super' || room.botLevel === 'super2' ||
                 room.botLevel === 'super3' || isDan4;
   var isDan3 = room.botLevel === 'super3';
@@ -391,7 +408,7 @@ function botAct(room, seat) {
   // 거의 확실히 한쪽의 실패(−100/−200)를 만든다 (사용자 보고 2026-08-26)
   var mateDecl = g.tichu[(seat + 2) % 4] > 0;
   var superTichu = isSuper && p && p.isBot && g.phase === 'play' && g.turnSeat === seat &&
-    !g.playedFirst[seat] && !g.tichu[seat] && !mateDecl && (play6 ? dan6Tichu(g, seat, play6) : getDeclare().tichu(g.hands[seat]));
+    !g.playedFirst[seat] && !g.tichu[seat] && !mateDecl && (playN ? danTichu(topDan, g, seat, playN, hum) : getDeclare().tichu(g.hands[seat]));
   var heurTichu = !isSuper && p && p.isBot && room.botLevel !== 'easy' && g.phase === 'play' &&
     g.turnSeat === seat && !g.playedFirst[seat] && !g.tichu[seat] && !mateDecl && B.botTichu(g.hands[seat]);
   if (superTichu || heurTichu) {
@@ -402,8 +419,8 @@ function botAct(room, seat) {
     a = { type: 'submit_exchange', seat: seat, give: B.botExchange(g, seat, { keepSpecials: true }) }; // ⑦ 2단 전용
   } else if (isDan4 && g.phase === 'exchange' && !g.exchangeGive[seat]) {
     // 4단 교환: MLP 랭커 — 40만 딜에서 3단 선형 대비 +1.03±0.15(6.9σ). 실패 시 3단 선형으로 폴백
-    // 6단 교환: 손패 전체를 보는 망(상상 대국이 정답). 실패 시 4단 교환
-    var e6 = play6 ? dan6Give(g, seat) : null;
+    // 6·7단 교환: 손패 전체를 보는 망(상상 대국이 정답). 실패 시 4단 교환
+    var e6 = playN ? danGive(topDan, g, seat, hum) : null;
     var e4 = e6 ? null : getExch4();                       // 실패 시 null
     a = { type: 'submit_exchange', seat: seat,
           give: e6 || (e4 && e4.give(g, seat)) || getExch3().give(g, seat) ||
@@ -414,8 +431,8 @@ function botAct(room, seat) {
           give: getExch3().give(g, seat) || B.botExchange(g, seat, { keepSpecials: true }) };
   } else if ((isDan3 || isDan4) && g.phase === 'play' && g.turnSeat === seat && g.finished.indexOf(seat) < 0) {
     // 3·4단 플레이: 같은 swa 가중치 PUCT. 차이는 탐색 상한뿐 — 4단만 예산을 다 쓴다.
-    a = getSuper3Bot().decidePuct(g, seat, room.playHist || [], play6
-      ? { budgetMs: DAN_BUDGET, c: 2.0, repCap: DAN_REPCAP, tm: DAN_TM, fastPol: play6, priorPol: { pol: play6, w: 1 }, crn: true }
+    a = getSuper3Bot().decidePuct(g, seat, room.playHist || [], playN
+      ? { budgetMs: DAN_BUDGET, c: 2.0, repCap: DAN_REPCAP, tm: DAN_TM, fastPol: playN, priorPol: { pol: playN, w: 1 }, crn: true, declBias: topDan === 7 ? 1 : 0 }
       : { budgetMs: DAN_BUDGET, c: 1.0, repCap: DAN_REPCAP, tm: DAN_TM, fastPol: isDan5 ? getPlayNet(5) : null });
     /* 파트너 티츄 가드 — 사용자 보고("우리 팀이 티츄했을 때 봇이 참아야").
      * 원인은 결정화가 "선언=강한 패"를 모르는 것이다(실측: 기본 결정화에서 선언 좌석
@@ -427,7 +444,7 @@ function botAct(room, seat) {
     // 용·봉황 낭비 절제 (사용자 보고: "A가 나오면 용/봉황을 거의 대부분 낸다")
     a = B.guardDragonSingle(g, seat, a);
     a = B.guardPhoenixSingle(g, seat, a);
-    if (play6) a = B.guardPartnerDog(g, seat, a);   // 6단 약속: 티츄한 파트너에게 개를 넘긴다
+    if (playN) a = B.guardPartnerDog(g, seat, a);   // 6단부터의 약속: 티츄한 파트너에게 개를 넘긴다
   } else if (isSuper && g.phase === 'play' && g.turnSeat === seat && g.finished.indexOf(seat) < 0) {
     a = getSuperBot().decidePuct(g, seat, room.playHist || [], { budgetMs: 950, c: 1.0, repCap: DAN_REPCAP });
     // 파트너 티츄 가드는 2단에 미적용 — 2단은 검증된 상태 그대로 동결(3·4단에만 적용)
@@ -895,7 +912,7 @@ function handle(player, a) {
       // 실사용(점심 소모임)에선 동시 봇게임이 드물어 허용; 트래픽이 늘면 워커 분리가 답.
       // 1단 = v6 신경망(폭2배) + PUCT(c=1.0) 하이브리드. v3-챔피언+ 직접 58.8%로 이겨 승격(고수950 대비 ~60%)
       // 악마(상대 패 열람)는 사람에게 불공정 → 제외
-      room.botLevel = ['easy', 'normal', 'hard', 'super', 'super2', 'super3', 'super4', 'super5', 'super6'].indexOf(a.botLevel) >= 0 ? a.botLevel : 'normal';
+      room.botLevel = ['easy', 'normal', 'hard', 'super', 'super2', 'super3', 'super4', 'super5', 'super6', 'super7'].indexOf(a.botLevel) >= 0 ? a.botLevel : 'normal';
       room.playHist = [];
       room.game = new C.Game({ targetScore: ts });
       room.gver++;

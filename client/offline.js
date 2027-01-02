@@ -5,16 +5,22 @@ var OfflineSession = (function () {
 var SAVE_KEY = 'tichu.solo';
 var NAMES = ['나', '레오', '미나', '준'];
 
-function create(handlers, resume, botLevel, superHy, declNet, exchNet, exchNet4, playNet, exchNet6) {
-  // 6단 스몰 티츄는 여러 판을 상상해 정한다(rooms.js의 dan6Tichu와 동일). 준비가 안 되면 선언 망
-  var fore6 = botLevel === 'super6' && playNet && declNet && typeof TichuForesee !== 'undefined' ? TichuForesee.create({ pol: playNet, decl: declNet }) : null;
-  function tichu6(g, s) { try { return fore6.tichu(g, s, { ms: 2500 }).call; } catch (e) { return declNet.tichu(g.hands[s]); } }
-  function give6(g, s) { try { return exchNet6 ? exchNet6.give(g, s) : null; } catch (e) { return null; } }
+function create(handlers, resume, botLevel, superHy, declNet, exchNet, exchNet4, playNet, exchNetTop, callNet) {
+  // 6·7단 스몰 티츄는 여러 판을 상상해 정한다(rooms.js의 danTichu와 동일). 준비가 안 되면 선언 망
+  var HUM = [1, 0, 0, 0];   // 혼자 연습은 좌석 0만 사람 — 7단의 교환·선언은 누가 사람인지 본다
+  var foreTop = (botLevel === 'super6' || botLevel === 'super7') && playNet && declNet && typeof TichuForesee !== 'undefined' ? TichuForesee.create({ pol: playNet, decl: declNet }) : null;
+  function tichuTop(g, s) {
+    try {
+      var o = { ms: 2500 }; if (botLevel === 'super7' && callNet) { o.lo = TichuCallNet.LO; o.margin = callNet.margin(g, s, HUM); }
+      return foreTop.tichu(g, s, o).call;
+    } catch (e) { return declNet.tichu(g.hands[s]); }
+  }
+  function giveTop(g, s) { try { return exchNetTop ? exchNetTop.give(g, s, HUM) : null; } catch (e) { return null; } }
   var C = TichuCore, B = TichuBots;
   // 새 단을 추가할 때 이 두 줄을 같이 고치지 않으면 조용히 하위 단으로 강등된다(3단 배포 때 겪음)
-  botLevel = ['easy', 'normal', 'hard', 'super', 'super2', 'super3', 'super4', 'super5', 'super6'].indexOf(botLevel) >= 0 ? botLevel : 'normal';
-  if (['super', 'super2', 'super3', 'super4', 'super5', 'super6'].indexOf(botLevel) >= 0 && !superHy) botLevel = 'hard'; // 가중치 미로드 시 안전 폴백
-  if ((botLevel === 'super5' || botLevel === 'super6') && !playNet) botLevel = 'super4'; // 5·6단 망이 없으면 4단 (app.js가 사용자에게 알린다)
+  botLevel = ['easy', 'normal', 'hard', 'super', 'super2', 'super3', 'super4', 'super5', 'super6', 'super7'].indexOf(botLevel) >= 0 ? botLevel : 'normal';
+  if (['super', 'super2', 'super3', 'super4', 'super5', 'super6', 'super7'].indexOf(botLevel) >= 0 && !superHy) botLevel = 'hard'; // 가중치 미로드 시 안전 폴백
+  if ((botLevel === 'super5' || botLevel === 'super6' || botLevel === 'super7') && !playNet) botLevel = 'super4'; // 5·6·7단 망이 없으면 4단 (app.js가 사용자에게 알린다)
   var hist = []; // 라운드 내 플레이 이력 — 초고수 신경망 입력
   var tmBank = { ms: 0 };  // 시간배분 은행 — 라운드마다 리셋(이월하면 예산 총량 전제가 깨진다)
   function trackHist(a) {
@@ -72,7 +78,9 @@ function create(handlers, resume, botLevel, superHy, declNet, exchNet, exchNet4,
       // 1단(super)·2단(super2) 동결. 2단 = 1단 그대로 + 교환에서 마작·개 보유(⑦).
       var isDan5 = botLevel === 'super5';            // 5단 = 4단 + 소형망 플레이아웃(rooms.js와 동일)
       var isDan6 = botLevel === 'super6';            // 6단 = 5단 + 새 망(첫 추천까지) + 공통 상상 패 + c=2 + 개 약속(rooms.js와 동일)
-      var isDan4 = botLevel === 'super4' || isDan5 || isDan6;
+      var isDan7 = botLevel === 'super7';            // 7단 = 6단 방식 + 새 망 셋 + 부른 사람은 패가 좋다고 상상(rooms.js와 동일)
+      var isTop = isDan6 || isDan7;
+      var isDan4 = botLevel === 'super4' || isDan5 || isTop;
       var isSuper = botLevel === 'super' || botLevel === 'super2' ||
                     botLevel === 'super3' || isDan4;
       var isDan3 = botLevel === 'super3';
@@ -88,7 +96,7 @@ function create(handlers, resume, botLevel, superHy, declNet, exchNet, exchNet4,
       var mateDecl = game.tichu[(s + 2) % 4] > 0;   // 파트너 선언 시 봇은 안 부른다 (사용자 보고)
       var wantTichu = game.phase === 'play' && game.turnSeat === s && !game.playedFirst[s] && !game.tichu[s] &&
         !mateDecl &&
-        (isDan6 && fore6 ? tichu6(game, s) : isSuper && declNet ? declNet.tichu(game.hands[s])
+        (isTop && foreTop ? tichuTop(game, s) : isSuper && declNet ? declNet.tichu(game.hands[s])
           : (botLevel !== 'easy' && !isSuper && B.botTichu(game.hands[s])));
       if (wantTichu) {
         a = { type: 'call_tichu', seat: s };
@@ -100,7 +108,7 @@ function create(handlers, resume, botLevel, superHy, declNet, exchNet, exchNet4,
         // 4단 교환: MLP(40만 딜에서 3단 선형 대비 +1.03±0.15).
         // 폴백 순서: MLP → 3단 선형 → 2단 규칙. app.js가 4단일 때 선형도 함께 받으므로
         // "직전에 3단을 했는지"에 따라 강도가 달라지지 않는다.
-        var lg4 = isDan6 ? give6(game, s) : null;   // 6단 교환 망 → 없으면 4단 교환
+        var lg4 = isTop ? giveTop(game, s) : null;   // 6·7단 교환 망 → 없으면 4단 교환
         if (!lg4 && exchNet4) lg4 = exchNet4.give(game, s);
         if (!lg4 && exchNet) lg4 = exchNet.give(game, s);
         a = { type: 'submit_exchange', seat: s, give: lg4 || B.botExchange(game, s, { keepSpecials: true }) };
@@ -110,14 +118,14 @@ function create(handlers, resume, botLevel, superHy, declNet, exchNet, exchNet4,
         a = { type: 'submit_exchange', seat: s, give: lg3 || B.botExchange(game, s, { keepSpecials: true }) };
       } else if ((isDan3 || isDan4) && game.phase === 'play' && game.turnSeat === s && game.finished.indexOf(s) < 0) {
         // 3·4단 플레이: 같은 swa 가중치 PUCT. 차이는 탐색 상한뿐 — 4단만 예산을 다 쓴다.
-        a = superHy.decidePuct(game, s, hist, isDan6
-          ? { budgetMs: DAN_BUDGET, c: 2.0, repCap: DAN_REPCAP, tm: DAN_TM, fastPol: playNet, priorPol: { pol: playNet, w: 1 }, crn: true }
+        a = superHy.decidePuct(game, s, hist, isTop
+          ? { budgetMs: DAN_BUDGET, c: 2.0, repCap: DAN_REPCAP, tm: DAN_TM, fastPol: playNet, priorPol: { pol: playNet, w: 1 }, crn: true, declBias: isDan7 ? 1 : 0 }
           : { budgetMs: DAN_BUDGET, c: 1.0, repCap: DAN_REPCAP, tm: DAN_TM, fastPol: isDan5 ? playNet : null });
         // 파트너 티츄 가드 — 서버(rooms.js)와 같은 처리. 혼자 연습에서도 봇 파트너가 티츄를 죽이면 안 된다
         a = B.guardPartnerTichu(game, s, a);
         a = B.guardDragonSingle(game, s, a);   // 용·봉황 낭비 절제 (rooms.js와 동일)
         a = B.guardPhoenixSingle(game, s, a);
-        if (isDan6) a = B.guardPartnerDog(game, s, a);
+        if (isTop) a = B.guardPartnerDog(game, s, a);
       } else if (isSuper && game.phase === 'play' && game.turnSeat === s && game.finished.indexOf(s) < 0) {
         a = superHy.decidePuct(game, s, hist, { budgetMs: DAN_BUDGET, c: 1.0, repCap: DAN_REPCAP, tm: DAN_TM });
       } else {

@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "test": "node test/version-sync.js && node test/tier.js && node test/stopped-game.js && node test/mobile-layout.js && node test/run-tests.js && node test/dan5-wiring.js && node test/dan6-wiring.js && node test/dog-promise.js && node test/exchange-net.js && node test/foresee.js && node test/bomb-button.js",
+    "test": "node test/version-sync.js && node test/tier.js && node test/stopped-game.js && node test/mobile-layout.js && node test/run-tests.js && node test/dan5-wiring.js && node test/dan6-wiring.js && node test/dan7-wiring.js && node test/dog-promise.js && node test/exchange-net.js && node test/call-net.js && node test/foresee.js && node test/bomb-button.js",
     "test:e2e": "node test/e2e-clicks.js && node test/e2e-online.js && node test/e2e-rejoin.js && node test/e2e-resilience.js && node test/e2e-staleplay.js && node test/e2e-lobby.js && node test/e2e-kv.js",
     "test:all": "npm test && npm run test:e2e"
   },
